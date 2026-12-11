@@ -89,8 +89,12 @@ if(BUILD_TESTING)
 
     # The test includes the builder source, so avoid its second main function.
     target_compile_definitions(test_linear_model_builder
-        PRIVATE main=linear_model_builder_main
+        PRIVATE
+            main=linear_model_builder_main
+            HEAT_PUMP_PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
     )
+
+    add_dependencies(test_linear_model_builder generate_linear_model)
 
     add_test(
         NAME test_linear_model_builder

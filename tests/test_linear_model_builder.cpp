@@ -1,5 +1,10 @@
 #include <gtest/gtest.h>
 #include <Eigen/Dense>
+#include <filesystem>
+#include <fstream>
+#include <vector>
+#include <algorithm>
+#include <string>
 #include "linear_model_builder.cpp"
 
 TEST(LinearModelBuilderTest, MatrixDimensionsTest) {
@@ -15,4 +20,27 @@ TEST(LinearModelBuilderTest, MatrixDimensionsTest) {
     EXPECT_EQ(C.cols(), A.cols());
     EXPECT_EQ(D.rows(), C.rows());
 
+}
+
+TEST(LinearModelBuilderTest, ModelFileTest) {
+
+    const std::filesystem::path model_path =
+        std::filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "linear_model.csv";
+
+    std::ifstream file(model_path);
+
+    ASSERT_TRUE(file.is_open()) << "Failed to open linear model file.";
+
+    std::string line;
+    std::vector<std::string> matrix_names;
+
+    while (std::getline(file, line)) {
+        matrix_names.push_back(line.substr(0, line.find(','))); // Store only the matrix names
+    }
+
+    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "A"), matrix_names.end());
+    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "B_u"), matrix_names.end());
+    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "B_d"), matrix_names.end());
+    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "C"), matrix_names.end());
+    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "D"), matrix_names.end());
 }
