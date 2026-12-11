@@ -1,16 +1,12 @@
-
 cmake_minimum_required(VERSION 3.16)
-
-# Name of your project
 project(Heat_Pump_Control LANGUAGES CXX)
 
 include(CTest)
 
-# Use C++17
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Find Eigen3
+# Eigen
 find_path(Eigen3_INCLUDE_DIR
     NAMES Eigen/Core
     HINTS
@@ -31,7 +27,7 @@ set_target_properties(Eigen3::Eigen PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${Eigen3_INCLUDE_DIR}"
 )
 
-# Add sources files and create executable
+# Applications
 add_executable(linear_model_builder
     src/linear_model_builder.cpp
 )
@@ -40,6 +36,19 @@ target_link_libraries(linear_model_builder
     PRIVATE Eigen3::Eigen
 )
 
+add_executable(heat_pump_simulator
+    src/heat_pump_simulator.cpp
+)
+
+target_link_libraries(heat_pump_simulator
+    PRIVATE Eigen3::Eigen
+)
+
+target_compile_definitions(heat_pump_simulator
+    PRIVATE HEAT_PUMP_PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
+)
+
+# Generated linear model
 set(LINEAR_MODEL_FILE "${CMAKE_SOURCE_DIR}/data/linear_model.csv")
 
 add_custom_command(
@@ -53,20 +62,9 @@ add_custom_target(generate_linear_model
     DEPENDS "${LINEAR_MODEL_FILE}"
 )
 
-add_executable(heat_pump_simulator
-    src/heat_pump_simulator.cpp
-)
-
-target_link_libraries(heat_pump_simulator
-    PRIVATE Eigen3::Eigen
-)
-
 add_dependencies(heat_pump_simulator generate_linear_model)
 
-target_compile_definitions(heat_pump_simulator
-    PRIVATE HEAT_PUMP_PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
-)
-
+# Tests
 if(BUILD_TESTING)
     include(FetchContent)
 
@@ -81,15 +79,15 @@ if(BUILD_TESTING)
         tests/test_linear_model_builder.cpp
     )
 
+    target_link_libraries(test_linear_model_builder
+        PRIVATE Eigen3::Eigen GTest::gtest_main
+    )
+
     target_include_directories(test_linear_model_builder
         PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
     )
 
-    target_link_libraries(test_linear_model_builder
-        PRIVATE Eigen3::Eigen
-        PRIVATE GTest::gtest_main
-    )
-
+    # The test includes the builder source, so avoid its second main function.
     target_compile_definitions(test_linear_model_builder
         PRIVATE main=linear_model_builder_main
     )
