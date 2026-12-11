@@ -81,8 +81,17 @@ if(BUILD_TESTING)
         tests/test_linear_model_builder.cpp
     )
 
+    target_include_directories(test_linear_model_builder
+        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+
     target_link_libraries(test_linear_model_builder
+        PRIVATE Eigen3::Eigen
         PRIVATE GTest::gtest_main
+    )
+
+    target_compile_definitions(test_linear_model_builder
+        PRIVATE main=linear_model_builder_main
     )
 
     add_test(
