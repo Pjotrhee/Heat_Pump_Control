@@ -8,6 +8,7 @@ project(Heat_Pump_Control LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Find Eigen3
 find_path(Eigen3_INCLUDE_DIR
     NAMES Eigen/Core
     HINTS
@@ -28,6 +29,7 @@ set_target_properties(Eigen3::Eigen PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${Eigen3_INCLUDE_DIR}"
 )
 
+# Add sources files and create executable
 add_executable(linear_model_builder
     src/linear_model_builder.cpp
 )
