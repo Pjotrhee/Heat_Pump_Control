@@ -82,6 +82,7 @@ if(BUILD_TESTING)
 
     add_executable(test_linear_model_builder
         tests/test_linear_model_builder.cpp
+        src/linear_model_builder.cpp
     )
 
     target_link_libraries(test_linear_model_builder

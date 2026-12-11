@@ -1,3 +1,5 @@
+#include "linear_model_builder.h"
+
 #include <gtest/gtest.h>
 #include <Eigen/Dense>
 #include <filesystem>
@@ -5,7 +7,6 @@
 #include <vector>
 #include <algorithm>
 #include <string>
-#include "linear_model_builder.cpp"
 
 TEST(LinearModelBuilderTest, MatrixDimensionsTest) {
     
