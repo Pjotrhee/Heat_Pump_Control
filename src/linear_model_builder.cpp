@@ -1,23 +1,10 @@
+#include "linear_model_builder.h"
+
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <Eigen/Dense>
-
-template <typename MatrixType>
-void write_matrix(
-    std::ostream& file,
-    const std::string& name,
-    const MatrixType& matrix)
-{
-    file << name;
-    for (Eigen::Index row = 0; row < matrix.rows(); ++row) {
-        for (Eigen::Index column = 0; column < matrix.cols(); ++column) {
-            file << ',' << matrix(row, column);
-        }
-    }
-    file << '\n';
-}
 
 std::tuple<
     Eigen::Matrix3d,
