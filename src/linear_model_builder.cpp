@@ -6,7 +6,7 @@
 
 template <typename MatrixType>
 void write_matrix(
-    std::ofstream& file,
+    std::ostream& file,
     const std::string& name,
     const MatrixType& matrix)
 {
@@ -19,13 +19,14 @@ void write_matrix(
     file << '\n';
 }
 
-int main(int argument_count, char* arguments[])
+std::tuple<
+    Eigen::Matrix3d,
+    Eigen::Matrix3d,
+    Eigen::Vector3d,
+    Eigen::Matrix3d,
+    Eigen::Matrix<double, 3, 4>
+> build_model()
 {
-    if (argument_count != 2) {
-        std::cerr << "Usage: linear_model_builder <output-file>\n";
-        return 1;
-    }
-
     const double c1 = 600.0;
     const double c2 = 160.0;
     const double c3 = 100.0;
@@ -67,6 +68,16 @@ int main(int argument_count, char* arguments[])
     const Eigen::Matrix<double, 3, 4> D =
         Eigen::Matrix<double, 3, 4>::Zero();
 
+    return {A, B_u, B_d, C, D};
+}
+
+int main(int argument_count, char* arguments[])
+{
+    if (argument_count != 2) {
+        std::cerr << "Usage: linear_model_builder <output-file>\n";
+        return 1;
+    }
+
     const std::filesystem::path output_path(arguments[1]);
     std::filesystem::create_directories(output_path.parent_path());
     std::ofstream model_file(output_path);
@@ -77,6 +88,8 @@ int main(int argument_count, char* arguments[])
     }
 
     model_file << std::setprecision(17);
+
+    auto [A, B_u, B_d, C, D] = build_model();
     write_matrix(model_file, "A", A);
     write_matrix(model_file, "B_u", B_u);
     write_matrix(model_file, "B_d", B_d);
