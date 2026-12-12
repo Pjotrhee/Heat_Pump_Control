@@ -1,3 +1,5 @@
+#include "heat_pump_simulator.h"
+
 #include <functional>
 #include <filesystem>
 #include <fstream>
@@ -9,23 +11,6 @@
 #include <Eigen/Dense>
 using namespace Eigen;
 using namespace std;
-
-template <typename MatrixType>
-void read_matrix(
-    const string& values,
-    MatrixType& matrix)
-{
-    stringstream stream(values);
-    string value;
-    for (Index row = 0; row < matrix.rows(); ++row) {
-        for (Index column = 0; column < matrix.cols(); ++column) {
-            if (!getline(stream, value, ',') || !(stringstream(value) >> matrix(row, column))) {
-                throw runtime_error("Invalid matrix data in linear model file");
-            }
-        }
-    }
-}
-
 
 Vector3d simulate(
     const Matrix3d& A,

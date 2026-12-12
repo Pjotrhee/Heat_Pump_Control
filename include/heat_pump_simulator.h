@@ -1,0 +1,44 @@
+#ifndef __HEAT_PUMP_SIMULATOR_H__
+#define __HEAT_PUMP_SIMULATOR_H__
+
+#include <functional>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <Eigen/Dense>
+using namespace Eigen;
+using namespace std;
+
+// Template function to write a matrix to a file
+template <typename MatrixType>
+void read_matrix(
+    const string& values,
+    MatrixType& matrix)
+{
+    stringstream stream(values);
+    string value;
+    for (Index row = 0; row < matrix.rows(); ++row) {
+        for (Index column = 0; column < matrix.cols(); ++column) {
+            if (!getline(stream, value, ',') || !(stringstream(value) >> matrix(row, column))) {
+                throw runtime_error("Invalid matrix data in linear model file");
+            }
+        }
+    }
+}
+
+// Function declaration
+Vector3d simulate(
+    const Matrix3d& A,
+    const Matrix3d& B_u,
+    const Vector3d& B_d,
+    const Vector3d& current_state,
+    const Vector3d& control_input,
+    double disturbance_input,
+    double time_step);
+
+
+#endif
