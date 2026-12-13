@@ -30,11 +30,17 @@ void read_matrix(
     }
 }
 
-// Function declaration
-Vector3d simulate(
+// Function declarations
+Vector3d linear_simulate(
     const Matrix3d& A,
     const Matrix3d& B_u,
     const Vector3d& B_d,
+    const Vector3d& current_state,
+    const Vector3d& control_input,
+    double disturbance_input,
+    double time_step);
+
+Vector3d nonlinear_simulate(
     const Vector3d& current_state,
     const Vector3d& control_input,
     double disturbance_input,
