@@ -158,18 +158,6 @@ Eigen::Matrix3d lqr_gain(
     return K_optimal;
 };
 
-Eigen::Vector3d lqr_control(
-    const LinearModel& model,
-    const Eigen::Vector3d& current_state,
-    const Eigen::Matrix3d& K_optimal
-)
-{
-    // Compute the control input
-    Eigen::Vector3d control_input = -K_optimal * current_state;
-
-    return control_input;
-};
-
 int main()
 {
     const PhysicalParameters parameters;
@@ -179,8 +167,7 @@ int main()
     const LinearModel linear_model = build_linear_model(parameters, time_step);
 
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
-    const std::function<Eigen::Vector3d(double)> control_deviation =
-        [](double) { return Eigen::Vector3d::Zero(); };
+
     const std::function<double(double)> disturbance =
         [](double time) { return time >= 5.0 ? 50.0 : 0.0; };
 
@@ -195,6 +182,11 @@ int main()
     csv_file << "time,T_cold,T_hot,T_b\n";
     Eigen::Vector3d state = initial_state;
 
+    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
+    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+    const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, Q, R);
+
+
     for (int step = 0; step <= number_of_steps; ++step) {
         const double time = step * time_step;
         csv_file << std::fixed << std::setprecision(10)
@@ -203,12 +195,14 @@ int main()
                  << state[1] << ','
                  << state[2] << '\n';
 
+        Eigen::Vector3d control_input = -K_optimal * state;
+
         if (use_nonlinear_model) {
             state = nonlinear_simulate(
-                parameters, state, control_deviation(time), disturbance(time), time_step);
+                parameters, state, control_input, disturbance(time), time_step);
         } else {
             state = linear_simulate(
-                linear_model, state, control_deviation(time), disturbance(time));
+                linear_model, state, control_input, disturbance(time));
         }
     }
 

@@ -57,9 +57,4 @@ Eigen::Matrix3d lqr_gain(
     const Eigen::Matrix3d& R
 );
 
-Eigen::Vector3d lqr_control(
-    const LinearModel& model,
-    const Eigen::Vector3d& current_state
-);
-
 #endif
