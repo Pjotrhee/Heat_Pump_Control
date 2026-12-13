@@ -42,7 +42,7 @@ Vector3d linear_simulate(
 
 Vector3d nonlinear_simulate(
     const Vector3d& current_state,
-    const Vector3d& control_input,
+    const Vector3d& control_deviation,
     double disturbance_input,
     double time_step);
 

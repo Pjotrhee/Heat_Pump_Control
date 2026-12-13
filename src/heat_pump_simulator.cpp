@@ -29,17 +29,25 @@ Vector3d linear_simulate(
 //Nonlinear simulator function
 Vector3d nonlinear_simulate(
     const Vector3d& current_state,
-    const Vector3d& control_input,
+    const Vector3d& control_deviation,
     double disturbance_input,
     double time_step)
 {
-    const double x_1 = current_state[0];
-    const double x_2 = current_state[1];
-    const double x_3 = current_state[2];
+    // Reference temperatures and controls used by the linear model.
+    const double t_cold_reference = 2.0;
+    const double t_hot_reference = 40.0;
+    const double t_b_reference = 20.0;
+    const double u_1_reference = 1.0;
+    const double u_2_reference = 1.0;
+    const double u_3_reference = 1.0;
 
-    const double u_1 = control_input[0];
-    const double u_2 = control_input[1];
-    const double u_3 = control_input[2];
+    const double x_1 = current_state[0] + t_cold_reference;
+    const double x_2 = current_state[1] + t_hot_reference;
+    const double x_3 = current_state[2] + t_b_reference;
+
+    const double u_1 = control_deviation[0] + u_1_reference;
+    const double u_2 = control_deviation[1] + u_2_reference;
+    const double u_3 = control_deviation[2] + u_3_reference;
     const double d = disturbance_input;
 
     const double c1 = 600.0;
@@ -66,7 +74,9 @@ Vector3d nonlinear_simulate(
     const double next_x_3 = x_3 + time_step * ((c2*u_2*(x_2 - x_3) + c3*(t_amb - x_3) - d)/c_building);
 
     Eigen::Vector3d next_state;
-    next_state << next_x_1, next_x_2, next_x_3;
+    next_state << next_x_1 - t_cold_reference,
+        next_x_2 - t_hot_reference,
+        next_x_3 - t_b_reference;
 
     return next_state;
 }
