@@ -1,217 +1,177 @@
 #include "heat_pump_simulator.h"
 
-#include <functional>
+#include <Eigen/Dense>
+#include <unsupported/Eigen/MatrixFunctions>
+
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <iostream>
-#include <sstream>
 #include <stdexcept>
-#include <string>
-#include <Eigen/Dense>
-using namespace Eigen;
-using namespace std;
 
-//Linear simulator function
-Vector3d linear_simulate(
-    const Matrix3d& A_d,
-    const Matrix3d& B_u_d,
-    const Vector3d& B_d_d,
-    const Vector3d& current_state,
-    const Vector3d& control_input,
-    double disturbance_input)
-{
-    return A_d * current_state
-        + B_u_d * control_input
-        + B_d_d * disturbance_input;
-}
-
-//Nonlinear simulator function
-Vector3d nonlinear_simulate(
-    const Vector3d& current_state,
-    const Vector3d& control_deviation,
-    double disturbance_input,
+LinearModel build_linear_model(
+    const PhysicalParameters& parameters,
     double time_step)
 {
-    // Reference temperatures and controls used by the linear model.
-    const double t_cold_reference = 2.0;
-    const double t_hot_reference = 40.0;
-    const double t_b_reference = 20.0;
-    const double u_1_reference = 285.0/434.0;
-    const double u_2_reference = 15.0/32.0;
-    const double u_3_reference = 75.0/217.0;
+    Eigen::Matrix3d A;
+    A << -(parameters.c1 * parameters.u1_reference
+           + parameters.c4 * parameters.u3_reference) / parameters.c_cold,
+        parameters.c4 * parameters.u3_reference / parameters.c_cold, 0.0,
+        parameters.c4 * parameters.u3_reference / parameters.c_hot,
+        (-parameters.c2 * parameters.u2_reference
+         - parameters.c4 * parameters.u3_reference
+         + parameters.b1 * parameters.u3_reference) / parameters.c_hot,
+        parameters.c2 * parameters.u2_reference / parameters.c_hot,
+        0.0,
+        parameters.c2 * parameters.u2_reference / parameters.c_building,
+        (-parameters.c2 * parameters.u2_reference - parameters.c3)
+            / parameters.c_building;
 
-    const double x_1 = current_state[0] + t_cold_reference;
-    const double x_2 = current_state[1] + t_hot_reference;
-    const double x_3 = current_state[2] + t_b_reference;
+    Eigen::Matrix3d B_u;
+    B_u << parameters.c1
+                * (parameters.t_ambient - parameters.t_cold_reference)
+                / parameters.c_cold,
+        0.0,
+        (parameters.c4
+             * (parameters.t_hot_reference - parameters.t_cold_reference)
+         - parameters.c5) / parameters.c_cold,
+        0.0,
+        parameters.c2
+            * (parameters.t_b_reference - parameters.t_hot_reference)
+            / parameters.c_hot,
+        (-parameters.c4
+             * (parameters.t_hot_reference - parameters.t_cold_reference)
+         + parameters.c5 + parameters.b0
+         + parameters.b1 * (parameters.t_hot_reference - parameters.t_ambient))
+            / parameters.c_hot,
+        0.0,
+        parameters.c2
+            * (parameters.t_hot_reference - parameters.t_b_reference)
+            / parameters.c_building,
+        0.0;
 
-    const double u_1 = control_deviation[0] + u_1_reference;
-    const double u_2 = control_deviation[1] + u_2_reference;
-    const double u_3 = control_deviation[2] + u_3_reference;
-    const double d = disturbance_input;
+    Eigen::Vector3d B_d;
+    B_d << 0.0, 0.0, -1.0 / parameters.c_building;
 
-    const double c1 = 600.0;
-    const double c2 = 160.0;
-    const double c3 = 100.0;
-    const double c4 = 35.0;
-    const double c5 = 4750.0;
+    LinearModel model;
+    model.A_d = (time_step * A).exp();
 
-    const double b0 = 500.0;
-    const double b1 = 12.0;
+    Eigen::Matrix<double, 6, 6> augmented_B_u =
+        Eigen::Matrix<double, 6, 6>::Zero();
+    augmented_B_u.block<3, 3>(0, 0) = A;
+    augmented_B_u.block<3, 3>(0, 3) = B_u;
+    const Eigen::Matrix<double, 6, 6> discrete_B_u =
+        (time_step * augmented_B_u).exp();
+    model.B_u_d = discrete_B_u.block<3, 3>(0, 3);
 
-    const double c_building = 5000000.0;
-    const double c_cold = 5000.0;
-    const double c_hot = 4000.0;
+    Eigen::Matrix<double, 4, 4> augmented_B_d =
+        Eigen::Matrix<double, 4, 4>::Zero();
+    augmented_B_d.block<3, 3>(0, 0) = A;
+    augmented_B_d.block<3, 1>(0, 3) = B_d;
+    const Eigen::Matrix<double, 4, 4> discrete_B_d =
+        (time_step * augmented_B_d).exp();
+    model.B_d_d = discrete_B_d.block<3, 1>(0, 3);
 
-    const double t_amb = 5.0;
+    model.C = Eigen::Matrix3d::Identity();
+    model.D = Eigen::Matrix<double, 3, 4>::Zero();
 
-    const double Qexp  = u_3 * c4 * (x_2 - x_1);
-    const double Qs    = u_3 * c5;
-    const double Pel = u_3 * (b0 + b1 * (x_2 - t_amb));
-
-    const double next_x_1 = x_1 + time_step * ((c1*u_1*(t_amb - x_1) + Qexp - Qs)/c_cold);
-    const double next_x_2 = x_2 + time_step * ((c2*u_2*(x_3 - x_2) + Qs + Pel - Qexp)/c_hot);
-    const double next_x_3 = x_3 + time_step * ((c2*u_2*(x_2 - x_3) + c3*(t_amb - x_3) - d)/c_building);
-
-    Eigen::Vector3d next_state;
-    next_state << next_x_1 - t_cold_reference,
-        next_x_2 - t_hot_reference,
-        next_x_3 - t_b_reference;
-
-    return next_state;
+    return model;
 }
 
-// Load linear model function
-std::tuple<
-    Eigen::Matrix3d,
-    Eigen::Matrix3d,
-    Eigen::Vector3d,
-    Eigen::Matrix3d,
-    Eigen::Matrix<double, 3, 4>,
-    double
-> load_linear_model(const filesystem::path& model_path)
+Eigen::Vector3d linear_simulate(
+    const LinearModel& model,
+    const Eigen::Vector3d& current_state,
+    const Eigen::Vector3d& control_deviation,
+    double disturbance)
 {
-    ifstream model_file(model_path);
-    if (!model_file) {
-        throw runtime_error("Could not open linear model file: " + model_path.string());
-    }
-
-    Matrix3d A;
-    Matrix3d B_u;
-    Vector3d B_d;
-    Matrix3d C;
-    Matrix<double, 3, 4> D;
-    double time_step = 0.0;
-
-    bool has_A_d = false;
-    bool has_B_u_d = false;
-    bool has_B_d_d = false;
-    bool has_C = false;
-    bool has_D = false;
-    bool has_time_step = false;
-
-    string line;
-    while (getline(model_file, line)) {
-        const size_t separator = line.find(',');
-        const string name = line.substr(0, separator);
-
-        if (name == "A_d") {
-            read_matrix(line.substr(separator + 1), A);
-            has_A_d = true;
-        } else if (name == "B_u_d") {
-            read_matrix(line.substr(separator + 1), B_u);
-            has_B_u_d = true;
-        } else if (name == "B_d_d") {
-            read_matrix(line.substr(separator + 1), B_d);
-            has_B_d_d = true;
-        } else if (name == "C") {
-            read_matrix(line.substr(separator + 1), C);
-            has_C = true;
-        } else if (name == "D") {
-            read_matrix(line.substr(separator + 1), D);
-            has_D = true;
-        } else if (name == "time_step") {
-            std::stringstream value_stream(line.substr(separator + 1));
-            if (!(value_stream >> time_step) || time_step <= 0.0) {
-                throw runtime_error("Invalid time step in linear model file");
-            }
-            has_time_step = true;
-        } else {
-            throw runtime_error("Unknown matrix in linear model file: " + name);
-        }
-    }
-
-    if (!has_A_d || !has_B_u_d || !has_B_d_d || !has_C || !has_D || !has_time_step) {
-        throw runtime_error("Linear model file is missing one or more required values");
-    }
-
-    return {A, B_u, B_d, C, D, time_step};
+    return model.A_d * current_state
+        + model.B_u_d * control_deviation
+        + model.B_d_d * disturbance;
 }
 
-int main(){
-    // Define model path
-    const filesystem::path model_path =
-        filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "linear_model.csv";
+Eigen::Vector3d nonlinear_simulate(
+    const PhysicalParameters& parameters,
+    const Eigen::Vector3d& current_state,
+    const Eigen::Vector3d& control_deviation,
+    double disturbance,
+    double time_step)
+{
+    const double t_cold = current_state[0] + parameters.t_cold_reference;
+    const double t_hot = current_state[1] + parameters.t_hot_reference;
+    const double t_b = current_state[2] + parameters.t_b_reference;
 
-    // Load the model before creating the simulation output.
-    auto [A_d, B_u_d, B_d_d, C, D, time_step] =
-        load_linear_model(model_path);
+    const double u1 = control_deviation[0] + parameters.u1_reference;
+    const double u2 = control_deviation[1] + parameters.u2_reference;
+    const double u3 = control_deviation[2] + parameters.u3_reference;
 
-    //Define simulation data output path and file
-    const filesystem::path csv_path =
-        filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "simulation.csv";
-    filesystem::create_directories(csv_path.parent_path());
-    ofstream csv_file(csv_path);
+    const double q_exp = u3 * parameters.c4 * (t_hot - t_cold);
+    const double q_s = u3 * parameters.c5;
+    const double p_el =
+        u3 * (parameters.b0 + parameters.b1 * (t_hot - parameters.t_ambient));
+
+    const double next_t_cold = t_cold + time_step
+        * (parameters.c1 * u1 * (parameters.t_ambient - t_cold)
+           + q_exp - q_s) / parameters.c_cold;
+    const double next_t_hot = t_hot + time_step
+        * (parameters.c2 * u2 * (t_b - t_hot)
+           + q_s + p_el - q_exp) / parameters.c_hot;
+    const double next_t_b = t_b + time_step
+        * (parameters.c2 * u2 * (t_hot - t_b)
+           + parameters.c3 * (parameters.t_ambient - t_b) - disturbance)
+            / parameters.c_building;
+
+    return {
+        next_t_cold - parameters.t_cold_reference,
+        next_t_hot - parameters.t_hot_reference,
+        next_t_b - parameters.t_b_reference
+    };
+}
+
+int main()
+{
+    const PhysicalParameters parameters;
+    const double time_step = 0.1;
+    const int number_of_steps = 300;
+    const bool use_nonlinear_model = true;
+    const LinearModel linear_model = build_linear_model(parameters, time_step);
+
+    const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
+    const std::function<Eigen::Vector3d(double)> control_deviation =
+        [](double) { return Eigen::Vector3d::Zero(); };
+    const std::function<double(double)> disturbance =
+        [](double time) { return time >= 5.0 ? 50.0 : 0.0; };
+
+    const std::filesystem::path csv_path =
+        std::filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "simulation.csv";
+    std::filesystem::create_directories(csv_path.parent_path());
+    std::ofstream csv_file(csv_path);
     if (!csv_file) {
-        throw runtime_error("Could not create CSV file: " + csv_path.string());
+        throw std::runtime_error("Could not create CSV file: " + csv_path.string());
     }
 
-    // Define simulation parameters
-    const int number_of_steps = 300;
-
-    //Define initial state
-    Vector3d initial_state;
-    initial_state << 0.0, 0.0, 0.0;
-
-    //Define control and disturbance input functions
-    const function<Vector3d(double)> control_input =
-        [](double) { return Vector3d::Zero(); };
-
-    const double disturbance_step_time = 5.0;
-    const function<double(double)> disturbance_input =
-        [disturbance_step_time](double time) {
-            return time >= disturbance_step_time ? 50.0 : 0.0;
-        };
-
-    // Write CSV header and run simulation
     csv_file << "time,T_cold,T_hot,T_b\n";
-    cout << endl << "Initial-condition response:" << endl;
+    Eigen::Vector3d state = initial_state;
 
-    // Initialize state and run simulation loop
-    Vector3d state = initial_state;
     for (int step = 0; step <= number_of_steps; ++step) {
         const double time = step * time_step;
-        csv_file << fixed << setprecision(10)
+        csv_file << std::fixed << std::setprecision(10)
                  << time << ','
                  << state[0] << ','
                  << state[1] << ','
                  << state[2] << '\n';
 
-        // state = linear_simulate(
-        //     A_d,
-        //     B_u_d,
-        //     B_d_d,
-        //     state,
-        //     control_input(time),
-        //     disturbance_input(time));
-        state = nonlinear_simulate(
-            state,
-            control_input(time),
-            disturbance_input(time),
-            time_step);
+        if (use_nonlinear_model) {
+            state = nonlinear_simulate(
+                parameters, state, control_deviation(time), disturbance(time), time_step);
+        } else {
+            state = linear_simulate(
+                linear_model, state, control_deviation(time), disturbance(time));
+        }
     }
-    // Print final state and simulation data file path
-    cout << "Initial state: " << initial_state.transpose() << endl;
-    cout << "Final state:   " << state.transpose() << endl;
-    cout << "Simulation data written to " << csv_path.string() << endl;
+
+    std::cout << "Initial state: " << initial_state.transpose() << '\n';
+    std::cout << "Final state:   " << state.transpose() << '\n';
+    std::cout << "Simulation data written to " << csv_path.string() << '\n';
+    return 0;
 }

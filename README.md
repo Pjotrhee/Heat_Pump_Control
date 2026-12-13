@@ -3,14 +3,13 @@
 Simulation of a simple heat pump model in C++
 
 ## Model
-- A separate builder creates the linear state-space model with Eigen.
-- Linearized around a nonzero operating point.
-- The builder stores `A`, `B_u`, `B_d`, `C`, and `D` in
-  `data/linear_model.csv`.
+- The simulator defines the physical parameters and operating point once.
+- It builds the discretized linear model in memory from those parameters.
+- The nonlinear model uses the same parameter set and operating point.
 
 ## Simulation
-- The simulator, `heat_pump_simulator`, runs the simulation.
-- It can simulate the linear model (or a nonlinear model, will be added).
+- `heat_pump_simulator` runs either the linear or nonlinear simulation.
+- The nonlinear model is selected by default.
 - Simulation results are written to `data/simulation.csv`.
 
 ## Plotting
