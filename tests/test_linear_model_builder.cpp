@@ -23,6 +23,14 @@ TEST(LinearModelBuilderTest, MatrixDimensionsTest) {
 
 }
 
+TEST(LinearModelBuilderTest, BuildsDiscreteMatrices) {
+    auto [A_d, B_u_d, B_d_d, C, D] = build_model();
+
+    EXPECT_NEAR(A_d(0, 0), 0.98738060788988247, 1e-12);
+    EXPECT_NEAR(B_u_d(0, 0), 0.035772368322787705, 1e-12);
+    EXPECT_NEAR(B_d_d[2], -1.9999948042707938e-8, 1e-15);
+}
+
 TEST(LinearModelBuilderTest, ModelFileTest) {
 
     const std::filesystem::path model_path =
@@ -39,9 +47,10 @@ TEST(LinearModelBuilderTest, ModelFileTest) {
         matrix_names.push_back(line.substr(0, line.find(','))); // Store only the matrix names
     }
 
-    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "A"), matrix_names.end());
-    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "B_u"), matrix_names.end());
-    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "B_d"), matrix_names.end());
+    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "time_step"), matrix_names.end());
+    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "A_d"), matrix_names.end());
+    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "B_u_d"), matrix_names.end());
+    EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "B_d_d"), matrix_names.end());
     EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "C"), matrix_names.end());
     EXPECT_NE(std::find(matrix_names.begin(), matrix_names.end(), "D"), matrix_names.end());
 }

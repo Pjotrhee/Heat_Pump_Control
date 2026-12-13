@@ -5,6 +5,9 @@
 #include <iomanip>
 #include <iostream>
 #include <Eigen/Dense>
+#include <unsupported/Eigen/MatrixFunctions>
+
+constexpr double TIME_STEP = 0.1;
 
 std::tuple<
     Eigen::Matrix3d,
@@ -51,11 +54,30 @@ std::tuple<
     Eigen::Vector3d B_d;
     B_d << 0.0, 0.0, -1.0 / c_building;
 
+    //Discretization
+    Eigen::Matrix3d A_d = (TIME_STEP * A).exp();
+
+    Eigen::Matrix<double, 6, 6> augmented_B_u =
+        Eigen::Matrix<double, 6, 6>::Zero();
+    augmented_B_u.block<3, 3>(0, 0) = A;
+    augmented_B_u.block<3, 3>(0, 3) = B_u;
+    const Eigen::Matrix<double, 6, 6> discrete_B_u =
+        (TIME_STEP * augmented_B_u).exp();
+    const Eigen::Matrix3d B_u_d = discrete_B_u.block<3, 3>(0, 3);
+
+    Eigen::Matrix<double, 4, 4> augmented_B_d =
+        Eigen::Matrix<double, 4, 4>::Zero();
+    augmented_B_d.block<3, 3>(0, 0) = A;
+    augmented_B_d.block<3, 1>(0, 3) = B_d;
+    const Eigen::Matrix<double, 4, 4> discrete_B_d =
+        (TIME_STEP * augmented_B_d).exp();
+    const Eigen::Vector3d B_d_d = discrete_B_d.block<3, 1>(0, 3);
+
     const Eigen::Matrix3d C = Eigen::Matrix3d::Identity();
     const Eigen::Matrix<double, 3, 4> D =
         Eigen::Matrix<double, 3, 4>::Zero();
 
-    return {A, B_u, B_d, C, D};
+    return {A_d, B_u_d, B_d_d, C, D};
 }
 
 int main(int argument_count, char* arguments[])
@@ -76,10 +98,11 @@ int main(int argument_count, char* arguments[])
 
     model_file << std::setprecision(17);
 
-    auto [A, B_u, B_d, C, D] = build_model();
-    write_matrix(model_file, "A", A);
-    write_matrix(model_file, "B_u", B_u);
-    write_matrix(model_file, "B_d", B_d);
+    auto [A_d, B_u_d, B_d_d, C, D] = build_model();
+    model_file << "time_step," << TIME_STEP << '\n';
+    write_matrix(model_file, "A_d", A_d);
+    write_matrix(model_file, "B_u_d", B_u_d);
+    write_matrix(model_file, "B_d_d", B_d_d);
     write_matrix(model_file, "C", C);
     write_matrix(model_file, "D", D);
     return 0;

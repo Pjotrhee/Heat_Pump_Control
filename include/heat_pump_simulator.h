@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <Eigen/Dense>
+#include <tuple>
 using namespace Eigen;
 using namespace std;
 
@@ -32,13 +33,12 @@ void read_matrix(
 
 // Function declarations
 Vector3d linear_simulate(
-    const Matrix3d& A,
-    const Matrix3d& B_u,
-    const Vector3d& B_d,
+    const Matrix3d& A_d,
+    const Matrix3d& B_u_d,
+    const Vector3d& B_d_d,
     const Vector3d& current_state,
     const Vector3d& control_input,
-    double disturbance_input,
-    double time_step);
+    double disturbance_input);
 
 Vector3d nonlinear_simulate(
     const Vector3d& current_state,
