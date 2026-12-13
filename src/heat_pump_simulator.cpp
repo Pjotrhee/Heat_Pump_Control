@@ -12,7 +12,8 @@
 using namespace Eigen;
 using namespace std;
 
-Vector3d simulate(
+//Linear simulator function
+Vector3d linear_simulate(
     const Matrix3d& A,
     const Matrix3d& B_u,
     const Vector3d& B_d,
@@ -102,7 +103,7 @@ int main(){
                  << state[1] << ','
                  << state[2] << '\n';
 
-        state = simulate(
+        state = linear_simulate(
             A,
             B_u,
             B_d,
