@@ -34,9 +34,9 @@ std::tuple<
     const double t_hot = 40.0;
     const double t_b = 20.0;
     const double t_amb = 5.0;
-    const double u1 = 1.0;
-    const double u2 = 1.0;
-    const double u3 = 1.0;
+    const double u1 = 285.0/434.0;
+    const double u2 = 15.0/32.0;
+    const double u3 = 75.0/217.0;
 
     Eigen::Matrix3d A;
     A << -(c1 * u1 + c4 * u3) / c_cold, c4 * u3 / c_cold, 0.0,
