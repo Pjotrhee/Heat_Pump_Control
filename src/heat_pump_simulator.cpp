@@ -33,7 +33,42 @@ Vector3d nonlinear_simulate(
     double disturbance_input,
     double time_step)
 {
-    return current_state;
+    const double x_1 = current_state[0];
+    const double x_2 = current_state[1];
+    const double x_3 = current_state[2];
+
+    const double u_1 = control_input[0];
+    const double u_2 = control_input[1];
+    const double u_3 = control_input[2];
+    const double d = disturbance_input;
+
+    const double c1 = 600.0;
+    const double c2 = 160.0;
+    const double c3 = 100.0;
+    const double c4 = 35.0;
+    const double c5 = 4750.0;
+
+    const double b0 = 500.0;
+    const double b1 = 12.0;
+
+    const double c_building = 5000000.0;
+    const double c_cold = 5000.0;
+    const double c_hot = 4000.0;
+
+    const double t_amb = 5.0;
+
+    const double Qexp  = u_3 * c4 * (x_2 - x_1);
+    const double Qs    = u_3 * c5;
+    const double Pel = u_3 * (b0 + b1 * (x_2 - t_amb));
+
+    const double next_x_1 = x_1 + time_step * ((c1*u_1*(t_amb - x_1) + Qexp - Qs)/c_cold);
+    const double next_x_2 = x_2 + time_step * ((c2*u_2*(x_3 - x_2) + Qs + Pel - Qexp)/c_hot);
+    const double next_x_3 = x_3 + time_step * ((c2*u_2*(x_2 - x_3) + c3*(t_amb - x_3) - d)/c_building);
+
+    Eigen::Vector3d next_state;
+    next_state << next_x_1, next_x_2, next_x_3;
+
+    return next_state;
 }
 
 // Load linear model function
