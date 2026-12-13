@@ -9,7 +9,8 @@ Simulation of a simple heat pump model in C++
   `data/linear_model.csv`.
 
 ## Simulation
-- The simulator, `heat_pump_simulator`, loads that file before running the simulation.
+- The simulator, `heat_pump_simulator`, runs the simulation.
+- It can simulate the linear model (or a nonlinear model, will be added).
 - Simulation results are written to `data/simulation.csv`.
 
 ## Plotting
