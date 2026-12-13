@@ -28,7 +28,7 @@ Vector3d linear_simulate(
 }
 
 //Nonlinear simulator function
-Vector3d linear_simulate(
+Vector3d nonlinear_simulate(
     const Vector3d& current_state,
     const Vector3d& control_input,
     double disturbance_input,
