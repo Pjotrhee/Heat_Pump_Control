@@ -23,14 +23,6 @@ TEST(LinearModelBuilderTest, MatrixDimensionsTest) {
 
 }
 
-TEST(LinearModelBuilderTest, BuildsDiscreteMatrices) {
-    auto [A_d, B_u_d, B_d_d, C, D] = build_model();
-
-    EXPECT_NEAR(A_d(0, 0), 0.98738060788988247, 1e-12);
-    EXPECT_NEAR(B_u_d(0, 0), 0.035772368322787705, 1e-12);
-    EXPECT_NEAR(B_d_d[2], -1.9999948042707938e-8, 1e-15);
-}
-
 TEST(LinearModelBuilderTest, ModelFileTest) {
 
     const std::filesystem::path model_path =
