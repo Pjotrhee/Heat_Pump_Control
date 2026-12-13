@@ -162,14 +162,14 @@ int main()
 {
     const PhysicalParameters parameters;
     const double time_step = 0.1;
-    const int number_of_steps = 300;
+    const int number_of_steps = 30000;
     const bool use_nonlinear_model = true;
     const LinearModel linear_model = build_linear_model(parameters, time_step);
 
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
 
     const std::function<double(double)> disturbance =
-        [](double time) { return time >= 5.0 ? 50.0 : 0.0; };
+        [](double time) { return time >= 50.0 ? 200.0 : 0.0; };
 
     const std::filesystem::path csv_path =
         std::filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "simulation.csv";
