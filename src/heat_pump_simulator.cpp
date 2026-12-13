@@ -27,6 +27,15 @@ Vector3d linear_simulate(
                        + B_d * disturbance_input);
 }
 
+//Nonlinear simulator function
+Vector3d linear_simulate(
+    const Vector3d& current_state,
+    const Vector3d& control_input,
+    double disturbance_input,
+    double time_step)
+{
+    return current_state;
+}
 
 int main(){
     const filesystem::path model_path =
