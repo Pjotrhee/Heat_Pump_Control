@@ -51,4 +51,9 @@ Eigen::Vector3d nonlinear_simulate(
     double disturbance,
     double time_step);
 
+Eigen::Vector3d mpc(
+    const LinearModel& model,
+    const Eigen::Vector3d& current_state,
+    double time_step);
+
 #endif
