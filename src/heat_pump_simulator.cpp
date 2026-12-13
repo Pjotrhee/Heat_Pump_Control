@@ -197,13 +197,18 @@ int main(){
                  << state[1] << ','
                  << state[2] << '\n';
 
-        state = linear_simulate(
-            A_d,
-            B_u_d,
-            B_d_d,
+        // state = linear_simulate(
+        //     A_d,
+        //     B_u_d,
+        //     B_d_d,
+        //     state,
+        //     control_input(time),
+        //     disturbance_input(time));
+        state = nonlinear_simulate(
             state,
             control_input(time),
-            disturbance_input(time));
+            disturbance_input(time),
+            time_step);
     }
     // Print final state and simulation data file path
     cout << "Initial state: " << initial_state.transpose() << endl;
