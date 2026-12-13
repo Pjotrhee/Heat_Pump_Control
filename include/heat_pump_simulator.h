@@ -51,4 +51,11 @@ Eigen::Vector3d nonlinear_simulate(
     double disturbance,
     double time_step);
 
+Eigen::Vector3d lqr_control(
+    const LinearModel& model,
+    const Eigen::Vector3d& current_state,
+    const Eigen::Matrix3d& Q,
+    const Eigen::Matrix3d& R
+);
+
 #endif
