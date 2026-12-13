@@ -128,6 +128,16 @@ Eigen::Vector3d nonlinear_simulate(
     };
 }
 
+Eigen::Vector3d mpc(
+    const LinearModel& model,
+    const Eigen::Vector3d& current_state,
+    double time_step)
+    {
+        Eigen::Matrix<double, 3, 3> A_d = model.A_d;
+        Eigen::Matrix<double, 3, 3> B_u_d = model.B_u_d;
+        Eigen::Matrix<double, 3, 4> D = model.D;    
+    };
+
 int main()
 {
     const PhysicalParameters parameters;

@@ -56,4 +56,8 @@ Eigen::Vector3d mpc(
     const Eigen::Vector3d& current_state,
     double time_step);
 
+auto prediction_matrices_builder(
+    const LinearModel& model,
+    int horizon_N);
+
 #endif
