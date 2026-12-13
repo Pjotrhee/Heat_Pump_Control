@@ -37,9 +37,9 @@ Vector3d nonlinear_simulate(
     const double t_cold_reference = 2.0;
     const double t_hot_reference = 40.0;
     const double t_b_reference = 20.0;
-    const double u_1_reference = 1.0;
-    const double u_2_reference = 1.0;
-    const double u_3_reference = 1.0;
+    const double u_1_reference = 285.0/434.0;
+    const double u_2_reference = 15.0/32.0;
+    const double u_3_reference = 75.0/217.0;
 
     const double x_1 = current_state[0] + t_cold_reference;
     const double x_2 = current_state[1] + t_hot_reference;
