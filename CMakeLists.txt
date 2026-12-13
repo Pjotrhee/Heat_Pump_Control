@@ -9,8 +9,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include_directories(include)
 
-# Download Eigen
+# Download Eigen without adding Eigen's own test targets to this project.
 include(FetchContent)
+
+set(PROJECT_BUILD_TESTING ${BUILD_TESTING})
+set(BUILD_TESTING OFF)
 
 FetchContent_Declare(
     eigen
@@ -20,25 +23,30 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(eigen)
 
-# Download Google Test
-include(FetchContent)
+set(BUILD_TESTING ${PROJECT_BUILD_TESTING})
+unset(PROJECT_BUILD_TESTING)
 
-FetchContent_Declare(
-    googletest
-    GIT_REPOSITORY https://github.com/google/googletest.git
-    GIT_TAG v1.15.2
-)
-FetchContent_MakeAvailable(googletest)
-
-# Creating executables
-# Linear Model Builder Application
+# Linear model builder
 add_executable(linear_model_builder
     src/linear_model_builder.cpp
 )
 
 target_link_libraries(linear_model_builder PRIVATE Eigen3::Eigen)
 
-#Heat Pump Simulator Application
+set(LINEAR_MODEL_FILE "${CMAKE_SOURCE_DIR}/data/linear_model.csv")
+
+add_custom_command(
+    OUTPUT "${LINEAR_MODEL_FILE}"
+    COMMAND linear_model_builder "${LINEAR_MODEL_FILE}"
+    DEPENDS linear_model_builder
+    VERBATIM
+)
+
+add_custom_target(generate_linear_model
+    DEPENDS "${LINEAR_MODEL_FILE}"
+)
+
+# Heat pump simulator
 add_executable(heat_pump_simulator
     src/heat_pump_simulator.cpp
 )
@@ -49,24 +57,37 @@ target_compile_definitions(heat_pump_simulator
     PRIVATE HEAT_PUMP_PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
 )
 
-# Tests: Create Executable
-add_executable(test_linear_model_builder
-    tests/test_linear_model_builder.cpp
-    src/linear_model_builder.cpp
-)
+add_dependencies(heat_pump_simulator generate_linear_model)
 
-target_link_libraries(test_linear_model_builder
-    PRIVATE GTest::gtest_main Eigen3::Eigen
-)
+# Project tests
+if(BUILD_TESTING)
+    FetchContent_Declare(
+        googletest
+        GIT_REPOSITORY https://github.com/google/googletest.git
+        GIT_TAG v1.15.2
+    )
+    FetchContent_MakeAvailable(googletest)
 
-target_compile_definitions(test_linear_model_builder
-    PRIVATE
-        HEAT_PUMP_PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
-        main=linear_model_builder_main
-)
+    add_executable(test_linear_model_builder
+        tests/test_linear_model_builder.cpp
+        src/linear_model_builder.cpp
+    )
 
-add_test(
-    NAME test_linear_model_builder
-    COMMAND test_linear_model_builder
-)
+    target_link_libraries(test_linear_model_builder
+        PRIVATE GTest::gtest_main Eigen3::Eigen
+    )
+
+    target_compile_definitions(test_linear_model_builder
+        PRIVATE
+            HEAT_PUMP_PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
+            main=linear_model_builder_main
+    )
+
+    add_dependencies(test_linear_model_builder generate_linear_model)
+
+    add_test(
+        NAME test_linear_model_builder
+        COMMAND test_linear_model_builder
+    )
+endif()
 
