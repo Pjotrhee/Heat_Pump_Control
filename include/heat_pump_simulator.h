@@ -31,7 +31,7 @@ void read_matrix(
 }
 
 // Function declaration
-Vector3d simulate(
+Vector3d linear_simulate(
     const Matrix3d& A,
     const Matrix3d& B_u,
     const Vector3d& B_d,
