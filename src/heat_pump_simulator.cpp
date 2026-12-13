@@ -128,6 +128,48 @@ Eigen::Vector3d nonlinear_simulate(
     };
 }
 
+Eigen::Matrix3d lqr_gain(
+    const LinearModel& model,
+    const Eigen::Matrix3d& Q,
+    const Eigen::Matrix3d& R
+)
+{
+    // Solve the continuous-time algebraic Riccati equation (CARE)
+    Eigen::Matrix3d P = Eigen::Matrix3d::Zero();
+    Eigen::Matrix3d A = model.A_d;
+    Eigen::Matrix3d B = model.B_u_d;
+
+    // Iterative solution to CARE using the Kleinman algorithm
+    const int max_iterations = 1000;
+    const double tolerance = 1e-9;
+    for (int i = 0; i < max_iterations; ++i) {
+        Eigen::Matrix3d K = R.inverse() * B.transpose() * P;
+        Eigen::Matrix3d A_cl = A - B * K;
+        Eigen::Matrix3d P_next = A_cl.transpose() * P * A_cl + Q + K.transpose() * R * K;
+
+        if ((P_next - P).norm() < tolerance) {
+            break;
+        }
+        P = P_next;
+    }
+
+    // Compute the optimal gain matrix K
+    Eigen::Matrix3d K_optimal = R.inverse() * B.transpose() * P;
+    return K_optimal;
+};
+
+Eigen::Vector3d lqr_control(
+    const LinearModel& model,
+    const Eigen::Vector3d& current_state,
+    const Eigen::Matrix3d& K_optimal
+)
+{
+    // Compute the control input
+    Eigen::Vector3d control_input = -K_optimal * current_state;
+
+    return control_input;
+};
+
 int main()
 {
     const PhysicalParameters parameters;
