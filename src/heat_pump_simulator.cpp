@@ -1,7 +1,9 @@
 #include "heat_pump_simulator.h"
 
 #include <Eigen/Dense>
+#include <OsqpEigen/OsqpEigen.h>
 #include <unsupported/Eigen/MatrixFunctions>
+#include <osqp.h>
 
 #include <filesystem>
 #include <fstream>
@@ -9,6 +11,7 @@
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 LinearModel build_linear_model(
     const PhysicalParameters& parameters,
@@ -128,15 +131,120 @@ Eigen::Vector3d nonlinear_simulate(
     };
 }
 
-Eigen::Vector3d mpc(
+CostMatrices mpc_prep(
+    const LinearModel& model,
+    int horizon_N)
+    {
+        PredictionMatrices pred_matrices = prediction_matrices_builder(model, horizon_N);
+        Weights weights;
+
+        Eigen::MatrixXd R_tilde = kron(Eigen::MatrixXd ::Identity(horizon_N, horizon_N), weights.R);
+        Eigen::MatrixXd Q_tilde = kron(Eigen::MatrixXd ::Identity(horizon_N, horizon_N), weights.Q);
+
+        Eigen::MatrixXd H = pred_matrices.S.transpose() * Q_tilde * pred_matrices.S + R_tilde;
+        Eigen::MatrixXd h_pre = pred_matrices.T.transpose() * Q_tilde * pred_matrices.S;
+
+        CostMatrices cost_matrices;
+        cost_matrices.H = H;
+        cost_matrices.h_pre = h_pre;
+        return cost_matrices;
+    };
+
+Eigen::MatrixXd kron(
+    const Eigen::MatrixXd& A,
+    const Eigen::MatrixXd& B)
+    {
+    Eigen::MatrixXd result(A.rows() * B.rows(), A.cols() * B.cols());
+        for (Eigen::Index i = 0; i < A.rows(); ++i) {
+            for (Eigen::Index j = 0; j < A.cols(); ++j) {
+                result.block(i * B.rows(), j * B.cols(), B.rows(), B.cols()) =
+                    A(i, j) * B;
+            }
+        }
+        return result;
+    };
+
+PredictionMatrices prediction_matrices_builder(
+    const LinearModel& model,
+    int horizon_N)
+{
+    const Eigen::Index state_dimension = model.A_d.rows();
+    const Eigen::Index input_dimension = model.B_u_d.cols();
+    const Eigen::Index horizon = static_cast<Eigen::Index>(horizon_N);
+
+    PredictionMatrices matrices;
+    matrices.T = Eigen::MatrixXd::Zero(
+        state_dimension * (horizon + 1), state_dimension);
+    matrices.S = Eigen::MatrixXd::Zero(
+        state_dimension * (horizon + 1), input_dimension * horizon);
+
+    std::vector<Eigen::MatrixXd> powers(
+        static_cast<std::size_t>(horizon + 1));
+    powers[0] = Eigen::MatrixXd::Identity(state_dimension, state_dimension);
+    for (Eigen::Index power = 1; power <= horizon; ++power) {
+        powers[static_cast<std::size_t>(power)] =
+            powers[static_cast<std::size_t>(power - 1)] * model.A_d;
+    }
+
+    Eigen::MatrixXd A_power =
+        Eigen::MatrixXd::Identity(state_dimension, state_dimension);
+    for (Eigen::Index step = 0; step <= horizon; ++step) {
+        matrices.T.block(
+            step * state_dimension, 0, state_dimension, state_dimension) =
+            A_power;
+
+        if (step > 0) {
+            for (Eigen::Index input_step = 0; input_step < step; ++input_step) {
+                matrices.S.block(
+                    step * state_dimension,
+                    input_step * input_dimension,
+                    state_dimension,
+                    input_dimension) =
+                    powers[static_cast<std::size_t>(
+                        step - input_step - 1)]
+                    * model.B_u_d;
+            }
+        }
+
+        A_power *= model.A_d;
+    }
+
+    return matrices;
+}
+
+Eigen::Vector3d mpc_step(
     const LinearModel& model,
     const Eigen::Vector3d& current_state,
-    double time_step)
-    {
-        Eigen::Matrix<double, 3, 3> A_d = model.A_d;
-        Eigen::Matrix<double, 3, 3> B_u_d = model.B_u_d;
-        Eigen::Matrix<double, 3, 4> D = model.D;    
-    };
+    const CostMatrices& cost_matrices,
+    int horizon_N)
+{
+    const Eigen::Index input_dimension = model.B_u_d.cols();
+    const Eigen::Index variable_count = input_dimension * horizon_N;
+
+    Eigen::Matrix<c_float, Eigen::Dynamic, 1> gradient =
+        cost_matrices.h_pre * current_state;
+    const Eigen::SparseMatrix<double> hessian =
+        cost_matrices.H.sparseView();
+
+    OsqpEigen::Solver solver;
+    solver.settings()->setVerbosity(false);
+    solver.data()->setNumberOfVariables(variable_count);
+    solver.data()->setNumberOfConstraints(0);
+    solver.data()->setHessianMatrix(hessian);
+    solver.data()->setGradient(gradient);
+
+    if (!solver.initSolver()) {
+        throw std::runtime_error("Could not initialize OSQP");
+    }
+
+    const OsqpEigen::ErrorExitFlag solve_result = solver.solveProblem();
+    if (solve_result != OsqpEigen::ErrorExitFlag::NoError
+        || solver.getStatus() != OsqpEigen::Status::Solved) {
+        throw std::runtime_error("OSQP did not solve the MPC problem");
+    }
+
+    return solver.getSolution().head<3>();
+}
 
 int main()
 {
