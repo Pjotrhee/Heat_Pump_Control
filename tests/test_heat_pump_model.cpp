@@ -25,3 +25,20 @@ TEST(LQRGainTest, GainDimensionsTest) {
     EXPECT_EQ(linear_model.B_u_d.cols(), K_optimal.rows());
 
 }
+
+TEST(LQRGainTest, StabilizesTheSystem) {
+    const PhysicalParameters parameters;
+    const LinearModel linear_model = build_linear_model(parameters, 0.1);
+
+    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
+    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+    const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, Q, R);
+    const Eigen::Matrix3d closed_loop =
+        linear_model.A_d - linear_model.B_u_d * K_optimal;
+
+    const Eigen::EigenSolver<Eigen::Matrix3d> solver(closed_loop);
+    ASSERT_EQ(solver.eigenvalues().size(), 3);
+    for (Eigen::Index index = 0; index < solver.eigenvalues().size(); ++index) {
+        EXPECT_LT(std::abs(solver.eigenvalues()[index]), 1.0);
+    }
+}
