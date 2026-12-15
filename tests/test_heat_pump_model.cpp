@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-TEST(HeatPumpModelTest, MatrixDimensionsAreConsistent) {
+TEST(LinearModelTest, MatrixDimensionsAreConsistent) {
     const PhysicalParameters parameters;
     const LinearModel model = build_linear_model(parameters, 0.1);
 
@@ -11,4 +11,17 @@ TEST(HeatPumpModelTest, MatrixDimensionsAreConsistent) {
     EXPECT_EQ(model.B_d_d.size(), model.A_d.rows());
     EXPECT_EQ(model.C.cols(), model.A_d.cols());
     EXPECT_EQ(model.D.rows(), model.C.rows());
+}
+
+TEST(LQRGainTest, GainDimensionsTest) {
+    const PhysicalParameters parameters;
+    const LinearModel linear_model = build_linear_model(parameters, 0.1);
+
+    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
+    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+    const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, Q, R);
+
+    EXPECT_EQ(linear_model.A_d.cols(), K_optimal.cols());
+    EXPECT_EQ(linear_model.B_u_d.cols(), K_optimal.rows());
+
 }
