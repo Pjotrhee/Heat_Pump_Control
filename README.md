@@ -1,6 +1,6 @@
 # Heat_Pump_Control
 
-Simulation of a simple heat pump model in C++
+Simulation and control (LQR, MPC) of a simple heat pump model in C++
 
 ## Model
 - The simulator defines the physical parameters and operating point once.
@@ -10,6 +10,8 @@ Simulation of a simple heat pump model in C++
 ## Simulation
 - `heat_pump_simulator` runs either the linear or nonlinear simulation.
 - The nonlinear model is selected by default.
+- `heat_pump_simulator` uses either LQR or MPC control.
+- MPC control is selected by default.
 - Simulation results are written to `data/simulation.csv`.
 
 ## Plotting
