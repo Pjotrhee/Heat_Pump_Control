@@ -83,4 +83,10 @@ CostMatrices mpc_prep(
     const LinearModel& model,
     int horizon_N);
 
+Eigen::Matrix3d lqr_gain(
+    const LinearModel& model,
+    const Eigen::Matrix3d& Q,
+    const Eigen::Matrix3d& R
+);
+
 #endif
