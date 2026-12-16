@@ -1,17 +1,17 @@
-# Project Configuration
 cmake_minimum_required(VERSION 3.16)
 project(Heat_Pump_Control LANGUAGES CXX)
 
 include(CTest)
 
+# Keep dependencies self-contained and avoid requiring DLLs at runtime.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-include_directories(include)
-
-# Download Eigen without adding Eigen's own test targets to this project.
 include(FetchContent)
 
+# Eigen's own tests are not needed for this project.
 set(PROJECT_BUILD_TESTING ${BUILD_TESTING})
 set(BUILD_TESTING OFF)
 
@@ -26,12 +26,41 @@ FetchContent_MakeAvailable(eigen)
 set(BUILD_TESTING ${PROJECT_BUILD_TESTING})
 unset(PROJECT_BUILD_TESTING)
 
+# Use the static OSQP library so the executable does not need a DLL.
+set(OSQP_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
+set(OSQP_BUILD_STATIC_LIB ON CACHE BOOL "" FORCE)
+set(OSQP_BUILD_DEMO_EXE OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    osqp
+    GIT_REPOSITORY https://github.com/osqp/osqp.git
+    GIT_TAG v0.6.3
+)
+FetchContent_MakeAvailable(osqp)
+
+# OsqpEigen expects OSQP's generated CMake package configuration.
+set(OSQP_EIGEN_OSQP_TARGET_TO_LINK osqpstatic)
+set(osqp_DIR "${osqp_BINARY_DIR}")
+
+FetchContent_Declare(
+    osqp-eigen
+    GIT_REPOSITORY https://github.com/robotology/osqp-eigen.git
+    GIT_TAG v0.10.2
+)
+FetchContent_MakeAvailable(osqp-eigen)
+
 # Heat pump simulator
 add_executable(heat_pump_simulator
     src/heat_pump_simulator.cpp
 )
 
-target_link_libraries(heat_pump_simulator PRIVATE Eigen3::Eigen)
+target_link_libraries(heat_pump_simulator
+    PRIVATE Eigen3::Eigen OsqpEigen::OsqpEigen
+)
+
+target_include_directories(heat_pump_simulator
+    PRIVATE include
+)
 
 target_compile_definitions(heat_pump_simulator
     PRIVATE HEAT_PUMP_PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
@@ -52,7 +81,11 @@ if(BUILD_TESTING)
     )
 
     target_link_libraries(test_heat_pump_model
-        PRIVATE GTest::gtest_main Eigen3::Eigen
+        PRIVATE GTest::gtest_main Eigen3::Eigen OsqpEigen::OsqpEigen
+    )
+
+    target_include_directories(test_heat_pump_model
+        PRIVATE include
     )
 
     target_compile_definitions(test_heat_pump_model

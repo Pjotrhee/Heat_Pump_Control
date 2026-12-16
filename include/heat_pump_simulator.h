@@ -34,6 +34,20 @@ struct LinearModel {
     Eigen::Matrix<double, 3, 4> D;
 };
 
+struct Weights {
+    Eigen::MatrixXd Q;
+    Eigen::MatrixXd R;
+};
+struct PredictionMatrices {
+    Eigen::MatrixXd T;
+    Eigen::MatrixXd S;
+};
+
+struct CostMatrices {
+    Eigen::MatrixXd H;
+    Eigen::MatrixXd h_pre;
+};
+
 LinearModel build_linear_model(
     const PhysicalParameters& parameters,
     double time_step);
@@ -50,5 +64,29 @@ Eigen::Vector3d nonlinear_simulate(
     const Eigen::Vector3d& control_deviation,
     double disturbance,
     double time_step);
+
+Eigen::Vector3d mpc_step(
+    const LinearModel& model,
+    const Eigen::Vector3d& current_state,
+    const CostMatrices& cost_matrices,
+    int horizon_N);
+
+PredictionMatrices prediction_matrices_builder(
+    const LinearModel& model,
+    int horizon_N);
+
+Eigen::MatrixXd kron(
+    const Eigen::MatrixXd& A,
+    const Eigen::MatrixXd& B);
+
+CostMatrices mpc_prep(
+    const LinearModel& model,
+    int horizon_N,
+    const Weights& weights);
+
+Eigen::Matrix3d lqr_gain(
+    const LinearModel& model,
+    const Weights& weights
+);
 
 #endif
