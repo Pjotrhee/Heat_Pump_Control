@@ -44,3 +44,8 @@ TEST(LQRGainTest, StabilizesTheSystem) {
         EXPECT_LT(std::abs(solver.eigenvalues()[index]), 1.0);
     }
 }
+
+TEST(MPCTest, MPCOutputTest) {
+
+
+}
