@@ -81,12 +81,12 @@ Eigen::MatrixXd kron(
 
 CostMatrices mpc_prep(
     const LinearModel& model,
-    int horizon_N);
+    int horizon_N,
+    const Weights& weights);
 
 Eigen::Matrix3d lqr_gain(
     const LinearModel& model,
-    const Eigen::Matrix3d& Q,
-    const Eigen::Matrix3d& R
+    const Weights& weights
 );
 
 #endif
