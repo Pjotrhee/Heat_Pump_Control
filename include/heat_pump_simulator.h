@@ -83,8 +83,14 @@ CostMatrices cost_matrices_builder(
     int horizon_N,
     const Weights& weights);
 
-Eigen::Vector3d mpc_step(
+Eigen::Vector3d linear_mpc_step(
     const LinearModel& model,
+    const Eigen::Vector3d& current_state,
+    const CostMatrices& cost_matrices,
+    int horizon_N);
+
+Eigen::Vector3d nonlinear_mpc_step(
+    const PhysicalParameters& parameters,
     const Eigen::Vector3d& current_state,
     const CostMatrices& cost_matrices,
     int horizon_N);
