@@ -65,28 +65,28 @@ Eigen::Vector3d nonlinear_simulate(
     double disturbance,
     double time_step);
 
-Eigen::Vector3d mpc_step(
+Eigen::Matrix3d lqr_gain(
     const LinearModel& model,
-    const Eigen::Vector3d& current_state,
-    const CostMatrices& cost_matrices,
-    int horizon_N);
-
-PredictionMatrices prediction_matrices_builder(
-    const LinearModel& model,
-    int horizon_N);
+    const Weights& weights
+);
 
 Eigen::MatrixXd kron(
     const Eigen::MatrixXd& A,
     const Eigen::MatrixXd& B);
+
+PredictionMatrices prediction_matrices_builder(
+    const LinearModel& model,
+    int horizon_N);
 
 CostMatrices mpc_prep(
     const LinearModel& model,
     int horizon_N,
     const Weights& weights);
 
-Eigen::Matrix3d lqr_gain(
+Eigen::Vector3d mpc_step(
     const LinearModel& model,
-    const Weights& weights
-);
+    const Eigen::Vector3d& current_state,
+    const CostMatrices& cost_matrices,
+    int horizon_N);
 
 #endif

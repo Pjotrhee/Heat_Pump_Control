@@ -72,7 +72,16 @@ TEST(KroneckerTest, KroneckerProductTest) {
 
 }
 
-TEST(MPCTest, MPCOutputTest) {
+TEST(PredictionMatricesTest, PredictionMatricesDimensionsTest) {
+    const PhysicalParameters parameters;
+    const LinearModel linear_model = build_linear_model(parameters, 0.1);
+    const int horizon_N = 5;
 
+    const PredictionMatrices prediction_matrices =
+        prediction_matrices_builder(linear_model, horizon_N);
 
+    EXPECT_EQ(prediction_matrices.T.rows(), linear_model.A_d.rows() * horizon_N);
+    EXPECT_EQ(prediction_matrices.T.cols(), linear_model.A_d.cols());
+    EXPECT_EQ(prediction_matrices.S.rows(), linear_model.A_d.rows() * horizon_N);
+    EXPECT_EQ(prediction_matrices.S.cols(), linear_model.B_u_d.cols() * horizon_N);
 }
