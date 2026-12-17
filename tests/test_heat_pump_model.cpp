@@ -80,9 +80,9 @@ TEST(PredictionMatricesTest, PredictionMatricesDimensionsTest) {
     const PredictionMatrices prediction_matrices =
         prediction_matrices_builder(linear_model, horizon_N);
 
-    EXPECT_EQ(prediction_matrices.T.rows(), linear_model.A_d.rows() * horizon_N);
+    EXPECT_EQ(prediction_matrices.T.rows(), linear_model.A_d.rows() * (horizon_N + 1));
     EXPECT_EQ(prediction_matrices.T.cols(), linear_model.A_d.cols());
-    EXPECT_EQ(prediction_matrices.S.rows(), linear_model.A_d.rows() * horizon_N);
+    EXPECT_EQ(prediction_matrices.S.rows(), linear_model.A_d.rows() * (horizon_N + 1));
     EXPECT_EQ(prediction_matrices.S.cols(), linear_model.B_u_d.cols() * horizon_N);
 }
 
@@ -97,11 +97,16 @@ TEST(CostMatricesTest, CostMatricesDimensionsTest) {
 
     const CostMatrices cost_matrices =
         cost_matrices_builder(linear_model, horizon_N, weights);
+    
+    const Eigen::Index state_dimension = linear_model.A_d.rows();
+    const Eigen::Index input_dimension = linear_model.B_u_d.cols();
+    const Eigen::Index horizon_columns = input_dimension * horizon_N;
 
-    EXPECT_EQ(cost_matrices.Q_bar.rows(), linear_model.A_d.rows() * horizon_N);
-    EXPECT_EQ(cost_matrices.Q_bar.cols(), linear_model.A_d.cols() * horizon_N);
-    EXPECT_EQ(cost_matrices.R_bar.rows(), linear_model.B_u_d.cols() * horizon_N);
-    EXPECT_EQ(cost_matrices.R_bar.cols(), linear_model.B_u_d.cols() * horizon_N);
+    EXPECT_EQ(cost_matrices.H.rows(), horizon_columns);
+    EXPECT_EQ(cost_matrices.H.cols(), horizon_columns);
+    EXPECT_EQ(cost_matrices.h_pre.rows(), horizon_columns);
+    EXPECT_EQ(cost_matrices.h_pre.cols(), state_dimension);
+    
 }
 
 TEST(MPCStepTest, MPCStepDimensionsTest) {
