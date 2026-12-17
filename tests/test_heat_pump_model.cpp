@@ -45,6 +45,20 @@ TEST(LQRGainTest, StabilizesTheSystem) {
     }
 }
 
+TEST(WeightsTest, WeightsDimensionsAreConsistent) {
+    const PhysicalParameters parameters;
+    const LinearModel linear_model = build_linear_model(parameters, 0.1);
+
+    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
+    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+    const Weights weights{Q, R};
+
+    EXPECT_EQ(weights.Q.rows(), linear_model.A_d.rows());
+    EXPECT_EQ(weights.Q.cols(), linear_model.A_d.cols());
+    EXPECT_EQ(weights.R.rows(), linear_model.B_u_d.cols());
+    EXPECT_EQ(weights.R.cols(), linear_model.B_u_d.cols());
+}
+
 TEST(MPCTest, MPCOutputTest) {
 
 
