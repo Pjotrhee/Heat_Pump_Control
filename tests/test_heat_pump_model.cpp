@@ -85,3 +85,41 @@ TEST(PredictionMatricesTest, PredictionMatricesDimensionsTest) {
     EXPECT_EQ(prediction_matrices.S.rows(), linear_model.A_d.rows() * horizon_N);
     EXPECT_EQ(prediction_matrices.S.cols(), linear_model.B_u_d.cols() * horizon_N);
 }
+
+TEST(CostMatricesTest, CostMatricesDimensionsTest) {
+    const PhysicalParameters parameters;
+    const LinearModel linear_model = build_linear_model(parameters, 0.1);
+    const int horizon_N = 5;
+
+    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
+    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+    const Weights weights{Q, R};
+
+    const CostMatrices cost_matrices =
+        cost_matrices_builder(linear_model, horizon_N, weights);
+
+    EXPECT_EQ(cost_matrices.Q_bar.rows(), linear_model.A_d.rows() * horizon_N);
+    EXPECT_EQ(cost_matrices.Q_bar.cols(), linear_model.A_d.cols() * horizon_N);
+    EXPECT_EQ(cost_matrices.R_bar.rows(), linear_model.B_u_d.cols() * horizon_N);
+    EXPECT_EQ(cost_matrices.R_bar.cols(), linear_model.B_u_d.cols() * horizon_N);
+}
+
+TEST(MPCStepTest, MPCStepDimensionsTest) {
+    const PhysicalParameters parameters;
+    const LinearModel linear_model = build_linear_model(parameters, 0.1);
+    const int horizon_N = 5;
+
+    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
+    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+    const Weights weights{Q, R};
+
+    const CostMatrices cost_matrices =
+        cost_matrices_builder(linear_model, horizon_N, weights);
+
+    const Eigen::Vector3d current_state = Eigen::Vector3d::Random();
+
+    const Eigen::Vector3d control_input =
+        mpc_step(linear_model, current_state, cost_matrices, horizon_N);
+
+    EXPECT_EQ(control_input.size(), linear_model.B_u_d.cols());
+}

@@ -131,7 +131,7 @@ Eigen::Vector3d nonlinear_simulate(
     };
 }
 
-CostMatrices mpc_prep(
+CostMatrices cost_matrices_builder(
     const LinearModel& model,
     int horizon_N,
     const Weights& weights)
@@ -332,7 +332,7 @@ int main()
     const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, weights);
 
     const CostMatrices mpc_cost_matrices =
-        mpc_prep(linear_model, prediction_horizon, weights);
+        cost_matrices_builder(linear_model, prediction_horizon, weights);
 
     for (int step = 0; step <= number_of_steps; ++step) {
         const double time = step * time_step;

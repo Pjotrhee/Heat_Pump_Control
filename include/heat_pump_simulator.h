@@ -78,7 +78,7 @@ PredictionMatrices prediction_matrices_builder(
     const LinearModel& model,
     int horizon_N);
 
-CostMatrices mpc_prep(
+CostMatrices cost_matrices_builder(
     const LinearModel& model,
     int horizon_N,
     const Weights& weights);
