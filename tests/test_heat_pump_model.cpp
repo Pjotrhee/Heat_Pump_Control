@@ -59,6 +59,19 @@ TEST(WeightsTest, WeightsDimensionsAreConsistent) {
     EXPECT_EQ(weights.R.cols(), linear_model.B_u_d.cols());
 }
 
+TEST(KroneckerTest, KroneckerProductTest) {
+    const Eigen::MatrixXd A = Eigen::MatrixXd::Identity(2, 2);
+    const Eigen::MatrixXd B = Eigen::MatrixXd::Random(3, 3);
+
+    const Eigen::MatrixXd kron_result = kron(A, B);
+    EXPECT_EQ(kron_result.rows(), A.rows() * B.rows());
+    EXPECT_EQ(kron_result.cols(), A.cols() * B.cols());
+
+    EXPECT_TRUE(kron_result.block(0, 0, 3, 3).isApprox(B));
+    EXPECT_TRUE(kron_result.block(3, 3, 3, 3).isApprox(B));
+
+}
+
 TEST(MPCTest, MPCOutputTest) {
 
 
