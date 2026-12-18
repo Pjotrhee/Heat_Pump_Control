@@ -26,6 +26,23 @@ FetchContent_MakeAvailable(eigen)
 set(BUILD_TESTING ${PROJECT_BUILD_TESTING})
 unset(PROJECT_BUILD_TESTING)
 
+# Use an installed CasADi package when available; otherwise download it.
+find_package(casadi CONFIG QUIET)
+
+if(NOT casadi_FOUND)
+    set(WITH_PYTHON OFF CACHE BOOL "" FORCE)
+    set(WITH_PYTHON3 OFF CACHE BOOL "" FORCE)
+    set(WITH_EXAMPLES OFF CACHE BOOL "" FORCE)
+
+    FetchContent_Declare(
+        casadi
+        GIT_REPOSITORY https://github.com/casadi/casadi.git
+        GIT_TAG 3.6.7
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(casadi)
+endif()
+
 # Use the static OSQP library so the executable does not need a DLL.
 set(OSQP_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
 set(OSQP_BUILD_STATIC_LIB ON CACHE BOOL "" FORCE)
@@ -55,7 +72,7 @@ add_executable(heat_pump_simulator
 )
 
 target_link_libraries(heat_pump_simulator
-    PRIVATE Eigen3::Eigen OsqpEigen::OsqpEigen
+    PRIVATE Eigen3::Eigen OsqpEigen::OsqpEigen casadi
 )
 
 target_include_directories(heat_pump_simulator
@@ -65,6 +82,14 @@ target_include_directories(heat_pump_simulator
 target_compile_definitions(heat_pump_simulator
     PRIVATE HEAT_PUMP_PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
 )
+
+if(TARGET casadi AND WIN32)
+    add_custom_command(TARGET heat_pump_simulator POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:casadi>
+            $<TARGET_FILE_DIR:heat_pump_simulator>
+    )
+endif()
 
 # Project tests
 if(BUILD_TESTING)
@@ -81,7 +106,7 @@ if(BUILD_TESTING)
     )
 
     target_link_libraries(test_heat_pump_model
-        PRIVATE GTest::gtest_main Eigen3::Eigen OsqpEigen::OsqpEigen
+        PRIVATE GTest::gtest_main Eigen3::Eigen OsqpEigen::OsqpEigen casadi
     )
 
     target_include_directories(test_heat_pump_model
@@ -93,6 +118,14 @@ if(BUILD_TESTING)
             HEAT_PUMP_PROJECT_ROOT="${CMAKE_SOURCE_DIR}"
             main=heat_pump_simulator_main
     )
+
+    if(TARGET casadi AND WIN32)
+        add_custom_command(TARGET test_heat_pump_model POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE:casadi>
+                $<TARGET_FILE_DIR:test_heat_pump_model>
+        )
+    endif()
 
     add_test(
         NAME test_heat_pump_model

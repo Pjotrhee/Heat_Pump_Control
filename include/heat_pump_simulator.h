@@ -2,6 +2,7 @@
 #define HEAT_PUMP_SIMULATOR_H
 
 #include <Eigen/Dense>
+#include <casadi/casadi.hpp>
 
 struct PhysicalParameters {
     double c1 = 600.0;
@@ -64,6 +65,10 @@ Eigen::Vector3d nonlinear_simulate(
     const Eigen::Vector3d& control_deviation,
     double disturbance,
     double time_step);
+
+casadi::Function nonlinear_dynamics(
+    const PhysicalParameters& parameters,
+    double dt);
 
 Eigen::Matrix3d lqr_gain(
     const LinearModel& model,

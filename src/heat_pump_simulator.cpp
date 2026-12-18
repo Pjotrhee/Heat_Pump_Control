@@ -4,6 +4,7 @@
 #include <OsqpEigen/OsqpEigen.h>
 #include <unsupported/Eigen/MatrixFunctions>
 #include <osqp.h>
+#include <casadi/casadi.hpp>
 
 #include <filesystem>
 #include <fstream>
@@ -100,35 +101,20 @@ Eigen::Vector3d nonlinear_simulate(
     double disturbance,
     double time_step)
 {
-    const double t_cold = current_state[0] + parameters.t_cold_reference;
-    const double t_hot = current_state[1] + parameters.t_hot_reference;
-    const double t_b = current_state[2] + parameters.t_b_reference;
+    const casadi::Function dynamics = nonlinear_dynamics(parameters, time_step);
+    const casadi::DM state_dm(
+        std::vector<double>{current_state[0], current_state[1], current_state[2]});
+    const casadi::DM control_dm(std::vector<double>{
+        control_deviation[0], control_deviation[1], control_deviation[2]});
+    const casadi::DM disturbance_dm(disturbance);
 
-    const double u1 = control_deviation[0] + parameters.u1_reference;
-    const double u2 = control_deviation[1] + parameters.u2_reference;
-    const double u3 = control_deviation[2] + parameters.u3_reference;
+    const casadi::DMVector result =
+        dynamics(casadi::DMVector{state_dm, control_dm, disturbance_dm});
+    const std::vector<double> next_state = result.at(0).nonzeros();
 
-    const double q_exp = u3 * parameters.c4 * (t_hot - t_cold);
-    const double q_s = u3 * parameters.c5;
-    const double p_el =
-        u3 * (parameters.b0 + parameters.b1 * (t_hot - parameters.t_ambient));
-
-    const double next_t_cold = t_cold + time_step
-        * (parameters.c1 * u1 * (parameters.t_ambient - t_cold)
-           + q_exp - q_s) / parameters.c_cold;
-    const double next_t_hot = t_hot + time_step
-        * (parameters.c2 * u2 * (t_b - t_hot)
-           + q_s + p_el - q_exp) / parameters.c_hot;
-    const double next_t_b = t_b + time_step
-        * (parameters.c2 * u2 * (t_hot - t_b)
-           + parameters.c3 * (parameters.t_ambient - t_b) - disturbance)
-            / parameters.c_building;
-
-    return {
-        next_t_cold - parameters.t_cold_reference,
-        next_t_hot - parameters.t_hot_reference,
-        next_t_b - parameters.t_b_reference
-    };
+    Eigen::Vector3d next_state_eigen;
+    next_state_eigen << next_state[0], next_state[1], next_state[2];
+    return next_state_eigen;
 }
 
 CostMatrices cost_matrices_builder(
@@ -298,6 +284,73 @@ Eigen::Matrix3d lqr_gain(
 
     return weights.R.inverse() * B.transpose() * P;
 }
+
+
+casadi::Function nonlinear_dynamics(
+    const PhysicalParameters& parameters,
+    double dt)
+{
+    // Symbolic state and control variables
+    casadi::SX x = casadi::SX::sym("x", 3);
+    casadi::SX u = casadi::SX::sym("u", 3);
+
+    casadi::SX d = casadi::SX::sym("d");
+
+    // Absolute temperatures
+    casadi::SX t_cold = x(0) + parameters.t_cold_reference;
+    casadi::SX t_hot = x(1) + parameters.t_hot_reference;
+    casadi::SX t_b = x(2) + parameters.t_b_reference;
+
+    // Absolute control inputs
+    casadi::SX u1 = u(0) + parameters.u1_reference;
+    casadi::SX u2 = u(1) + parameters.u2_reference;
+    casadi::SX u3 = u(2) + parameters.u3_reference;
+
+    // Heat flows and electrical power
+    casadi::SX q_exp = u3 * parameters.c4 * (t_hot - t_cold);
+    casadi::SX q_s = u3 * parameters.c5;
+
+    casadi::SX p_el = u3 * (
+        parameters.b0 +
+        parameters.b1 * (t_hot - parameters.t_ambient)
+    );
+
+    // Next temperatures
+    casadi::SX next_t_cold = t_cold + dt *
+        (parameters.c1 * u1 * (parameters.t_ambient - t_cold)
+        + q_exp - q_s) / parameters.c_cold;
+
+    casadi::SX next_t_hot = t_hot + dt *
+        (parameters.c2 * u2 * (t_b - t_hot)
+        + q_s + p_el - q_exp) / parameters.c_hot;
+
+    casadi::SX next_t_b = t_b + dt *
+        (parameters.c2 * u2 * (t_hot - t_b)
+        + parameters.c3 * (parameters.t_ambient - t_b) - d)
+        / parameters.c_building;
+
+        // Return state deviations
+    casadi::SX x_next = casadi::SX::vertcat({
+        next_t_cold - parameters.t_cold_reference,
+        next_t_hot - parameters.t_hot_reference,
+        next_t_b - parameters.t_b_reference
+    });
+
+    return casadi::Function(
+        "dynamics",
+        {x, u, d},
+        {x_next}
+    );
+}
+
+Eigen::Vector3d nonlinear_mpc_step(
+    const PhysicalParameters& parameters,
+    const Eigen::Vector3d& current_state,
+    const CostMatrices& cost_matrices,
+    int horizon_N)
+    {
+
+    };
 
 int main()
 {
