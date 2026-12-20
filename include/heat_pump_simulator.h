@@ -3,6 +3,9 @@
 
 #include <Eigen/Dense>
 
+/**
+ * @brief Physical parameters of the heat pump system.
+ */
 struct PhysicalParameters {
     double c1 = 600.0;
     double c2 = 160.0;
@@ -26,6 +29,9 @@ struct PhysicalParameters {
     double u3_reference = 75.0 / 217.0;
 };
 
+/**
+ * @brief Linear model of the heat pump system.
+ */
 struct LinearModel {
     Eigen::Matrix3d A_d;
     Eigen::Matrix3d B_u_d;
@@ -34,24 +40,51 @@ struct LinearModel {
     Eigen::Matrix<double, 3, 4> D;
 };
 
+/**
+ * @brief Weights for the LQR and MPC controller.
+ */
 struct Weights {
-    Eigen::MatrixXd Q;
-    Eigen::MatrixXd R;
+    Eigen::MatrixXd Q = Eigen::Vector3d(1.0, 1.0, 10.0).asDiagonal();
+    Eigen::MatrixXd R = Eigen::Vector3d(1.0, 1.0, 1.0).asDiagonal();
 };
+
+/**
+ * @brief Prediction matrices for the MPC controller.
+ */
 struct PredictionMatrices {
     Eigen::MatrixXd T;
     Eigen::MatrixXd S;
 };
 
+/**
+ * @brief Cost matrices for the MPC controller.
+ */
 struct CostMatrices {
     Eigen::MatrixXd H;
     Eigen::MatrixXd h_pre;
 };
 
+/**
+ * @brief Builds the linear model of the heat pump system.
+ *
+ * @param parameters Physical parameters of the heat pump system.
+ * @param time_step Time step for discretization.
+ * @return LinearModel The linear model of the heat pump system.
+ */
 LinearModel build_linear_model(
     const PhysicalParameters& parameters,
     double time_step);
 
+/**
+ * @brief Simulates the nonlinear heat pump system for one time step.
+ *
+ * @param parameters Physical parameters of the heat pump system.
+ * @param current_state Current state of the system.
+ * @param control_deviation Control input deviation from the reference.
+ * @param disturbance Disturbance affecting the system.
+ * @param time_step Time step for simulation.
+ * @return Eigen::Vector3d Next state of the system after simulation.
+ */
 Eigen::Vector3d nonlinear_simulate(
     const PhysicalParameters& parameters,
     const Eigen::Vector3d& current_state,
@@ -59,24 +92,62 @@ Eigen::Vector3d nonlinear_simulate(
     double disturbance,
     double time_step);
 
+/**
+ * @brief Computes the optimal LQR gain for the linear model.
+ *
+ * @param model Linear model of the heat pump system.
+ * @param weights Weights for the LQR controller.
+ * @return Eigen::Matrix3d Optimal LQR gain matrix.
+ */
 Eigen::Matrix3d lqr_gain(
     const LinearModel& model,
     const Weights& weights
 );
 
+/**
+ * @brief Computes the Kronecker product of two matrices.
+ *
+ * @param A First matrix.
+ * @param B Second matrix.
+ * @return Eigen::MatrixXd Kronecker product of A and B.
+ */
 Eigen::MatrixXd kronecker_product(
     const Eigen::MatrixXd& A,
     const Eigen::MatrixXd& B);
 
+/**
+ * @brief Builds the prediction matrices for the MPC controller.
+ *
+ * @param model Linear model of the heat pump system.
+ * @param prediction_horizon Prediction horizon.
+ * @return PredictionMatrices Prediction matrices for the MPC controller.
+ */
 PredictionMatrices build_prediction_matrices(
     const LinearModel& model,
     int prediction_horizon);
 
+/**
+ * @brief Prepares the cost matrices for the MPC controller.
+ *
+ * @param model Linear model of the heat pump system.
+ * @param prediction_horizon Prediction horizon.
+ * @param weights Weights for the MPC controller.
+ * @return CostMatrices Cost matrices for the MPC controller.
+ */
 CostMatrices prepare_mpc(
     const LinearModel& model,
     int prediction_horizon,
     const Weights& weights);
 
+/**
+ * @brief Computes the control input for one MPC step.
+ *
+ * @param model Linear model of the heat pump system.
+ * @param current_state Current state of the system.
+ * @param cost_matrices Cost matrices for the MPC controller.
+ * @param prediction_horizon Prediction horizon.
+ * @return Eigen::Vector3d Control input for the current step.
+ */
 Eigen::Vector3d mpc_step(
     const LinearModel& model,
     const Eigen::Vector3d& current_state,
