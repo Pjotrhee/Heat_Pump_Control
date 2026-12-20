@@ -120,48 +120,32 @@ Eigen::Vector3d nonlinear_simulate(
     };
 }
 
-CostMatrices mpc_prep(
+Eigen::Matrix3d lqr_gain(
     const LinearModel& model,
-    int horizon_N,
     const Weights& weights)
 {
-    if (horizon_N <= 0) {
-        throw std::invalid_argument("Prediction horizon must be positive");
+    Eigen::Matrix3d P = Eigen::Matrix3d::Zero();
+    const Eigen::Matrix3d A = model.A_d;
+    const Eigen::Matrix3d B = model.B_u_d;
+
+    const int max_iterations = 1000;
+    const double tolerance = 1e-9;
+    for (int iteration = 0; iteration < max_iterations; ++iteration) {
+        const Eigen::Matrix3d K = weights.R.inverse() * B.transpose() * P;
+        const Eigen::Matrix3d A_cl = A - B * K;
+        const Eigen::Matrix3d P_next =
+            A_cl.transpose() * P * A_cl + weights.Q + K.transpose() * weights.R * K;
+
+        if ((P_next - P).norm() < tolerance) {
+            break;
+        }
+        P = P_next;
     }
 
-    const PredictionMatrices prediction_matrices =
-        prediction_matrices_builder(model, horizon_N);
-
-    const Eigen::MatrixXd R_tilde =
-        kron(Eigen::MatrixXd::Identity(horizon_N, horizon_N), weights.R);
-    const Eigen::MatrixXd Q_tilde =
-        kron(Eigen::MatrixXd::Identity(horizon_N, horizon_N), weights.Q);
-
-    CostMatrices cost_matrices;
-    const Eigen::Index state_dimension = model.A_d.rows();
-    const Eigen::Index input_dimension = model.B_u_d.cols();
-    const Eigen::Index horizon_rows = state_dimension * horizon_N;
-    const Eigen::Index horizon_columns = input_dimension * horizon_N;
-    cost_matrices.H =
-        prediction_matrices.S.bottomRows(horizon_rows).transpose()
-        * Q_tilde
-        * prediction_matrices.S.bottomRows(horizon_rows) + R_tilde;
-    cost_matrices.h_pre =
-        prediction_matrices.S.bottomRows(horizon_rows).transpose()
-        * Q_tilde
-        * prediction_matrices.T.bottomRows(horizon_rows);
-
-    if (cost_matrices.H.rows() != horizon_columns
-        || cost_matrices.H.cols() != horizon_columns
-        || cost_matrices.h_pre.rows() != horizon_columns
-        || cost_matrices.h_pre.cols() != state_dimension) {
-        throw std::invalid_argument(
-            "MPC weights have inconsistent dimensions");
-    }
-    return cost_matrices;
+    return weights.R.inverse() * B.transpose() * P;
 }
 
-Eigen::MatrixXd kron(
+Eigen::MatrixXd kronecker_product(
     const Eigen::MatrixXd& A,
     const Eigen::MatrixXd& B)
 {
@@ -176,17 +160,17 @@ Eigen::MatrixXd kron(
     return result;
 }
 
-PredictionMatrices prediction_matrices_builder(
+PredictionMatrices build_prediction_matrices(
     const LinearModel& model,
-    int horizon_N)
+    int prediction_horizon)
 {
-    if (horizon_N < 0) {
+    if (prediction_horizon < 0) {
         throw std::invalid_argument("Prediction horizon must not be negative");
     }
 
     const Eigen::Index state_dimension = model.A_d.rows();
     const Eigen::Index input_dimension = model.B_u_d.cols();
-    const Eigen::Index horizon = static_cast<Eigen::Index>(horizon_N);
+    const Eigen::Index horizon = static_cast<Eigen::Index>(prediction_horizon);
 
     PredictionMatrices matrices;
     matrices.T = Eigen::MatrixXd::Zero(
@@ -228,15 +212,52 @@ PredictionMatrices prediction_matrices_builder(
     return matrices;
 }
 
+CostMatrices prepare_mpc(
+    const LinearModel& model,
+    int prediction_horizon,
+    const Weights& weights)
+{
+    const PredictionMatrices prediction_matrices =
+        build_prediction_matrices(model, prediction_horizon);
+
+    const Eigen::MatrixXd R_tilde =
+        kronecker_product(Eigen::MatrixXd::Identity(prediction_horizon, prediction_horizon), weights.R);
+    const Eigen::MatrixXd Q_tilde =
+        kronecker_product(Eigen::MatrixXd::Identity(prediction_horizon, prediction_horizon), weights.Q);
+
+    CostMatrices cost_matrices;
+    const Eigen::Index state_dimension = model.A_d.rows();
+    const Eigen::Index input_dimension = model.B_u_d.cols();
+    const Eigen::Index horizon_rows = state_dimension * prediction_horizon;
+    const Eigen::Index horizon_columns = input_dimension * prediction_horizon;
+    cost_matrices.H =
+        prediction_matrices.S.bottomRows(horizon_rows).transpose()
+        * Q_tilde
+        * prediction_matrices.S.bottomRows(horizon_rows) + R_tilde;
+    cost_matrices.h_pre =
+        prediction_matrices.S.bottomRows(horizon_rows).transpose()
+        * Q_tilde
+        * prediction_matrices.T.bottomRows(horizon_rows);
+
+    if (cost_matrices.H.rows() != horizon_columns
+        || cost_matrices.H.cols() != horizon_columns
+        || cost_matrices.h_pre.rows() != horizon_columns
+        || cost_matrices.h_pre.cols() != state_dimension) {
+        throw std::invalid_argument(
+            "MPC weights have inconsistent dimensions");
+    }
+    return cost_matrices;
+}
+
 Eigen::Vector3d mpc_step(
     const LinearModel& model,
     const Eigen::Vector3d& current_state,
     const CostMatrices& cost_matrices,
-    int horizon_N)
+    int prediction_horizon)
 {
 
     const Eigen::Index input_dimension = model.B_u_d.cols();
-    const Eigen::Index variable_count = input_dimension * horizon_N;
+    const Eigen::Index variable_count = input_dimension * prediction_horizon;
 
     Eigen::Matrix<c_float, Eigen::Dynamic, 1> gradient =
         cost_matrices.h_pre * current_state;
@@ -261,31 +282,6 @@ Eigen::Vector3d mpc_step(
     }
 
     return solver.getSolution().head<3>();
-}
-
-Eigen::Matrix3d lqr_gain(
-    const LinearModel& model,
-    const Weights& weights)
-{
-    Eigen::Matrix3d P = Eigen::Matrix3d::Zero();
-    const Eigen::Matrix3d A = model.A_d;
-    const Eigen::Matrix3d B = model.B_u_d;
-
-    const int max_iterations = 1000;
-    const double tolerance = 1e-9;
-    for (int iteration = 0; iteration < max_iterations; ++iteration) {
-        const Eigen::Matrix3d K = weights.R.inverse() * B.transpose() * P;
-        const Eigen::Matrix3d A_cl = A - B * K;
-        const Eigen::Matrix3d P_next =
-            A_cl.transpose() * P * A_cl + weights.Q + K.transpose() * weights.R * K;
-
-        if ((P_next - P).norm() < tolerance) {
-            break;
-        }
-        P = P_next;
-    }
-
-    return weights.R.inverse() * B.transpose() * P;
 }
 
 int main()
@@ -320,7 +316,7 @@ int main()
     const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, weights);
 
     const CostMatrices mpc_cost_matrices =
-        mpc_prep(linear_model, prediction_horizon, weights);
+        prepare_mpc(linear_model, prediction_horizon, weights);
 
     for (int step = 0; step <= number_of_steps; ++step) {
         const double time = step * time_step;
