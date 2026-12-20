@@ -15,7 +15,7 @@ struct PhysicalParameters {
     double b0 = 500.0;
     double b1 = 12.0;
 
-    double c_building = 500000.0;
+    double c_building = 250000.0;
     double c_cold = 5000.0;
     double c_hot = 4000.0;
 
