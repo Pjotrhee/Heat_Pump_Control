@@ -82,17 +82,6 @@ LinearModel build_linear_model(
     return model;
 }
 
-Eigen::Vector3d linear_simulate(
-    const LinearModel& model,
-    const Eigen::Vector3d& current_state,
-    const Eigen::Vector3d& control_deviation,
-    double disturbance)
-{
-    return model.A_d * current_state
-        + model.B_u_d * control_deviation
-        + model.B_d_d * disturbance;
-}
-
 Eigen::Vector3d nonlinear_simulate(
     const PhysicalParameters& parameters,
     const Eigen::Vector3d& current_state,
@@ -304,7 +293,6 @@ int main()
     const PhysicalParameters parameters;
     const double time_step = 0.1;
     const int number_of_steps = 30000;
-    const bool use_nonlinear_model = true;
     const bool use_mpc_controller = true;
     const int prediction_horizon = 20;
     const LinearModel linear_model = build_linear_model(parameters, time_step);
@@ -342,22 +330,11 @@ int main()
                  << state[1] << ','
                  << state[2] << '\n';
 
-        const Eigen::Vector3d control_input =
-            use_mpc_controller
-                ? mpc_step(
-                    linear_model,
-                    state,
-                    mpc_cost_matrices,
-                    prediction_horizon)
+        const Eigen::Vector3d control_input = use_mpc_controller ? mpc_step(linear_model, state, mpc_cost_matrices, prediction_horizon)
                 : -K_optimal * state;
 
-        if (use_nonlinear_model) {
-            state = nonlinear_simulate(
-                parameters, state, control_input, disturbance(time), time_step);
-        } else {
-            state = linear_simulate(
-                linear_model, state, control_input, disturbance(time));
-        }
+        state = nonlinear_simulate(parameters, state, control_input, disturbance(time), time_step);
+
     }
 
     std::cout << "Initial state: " << initial_state.transpose() << '\n';

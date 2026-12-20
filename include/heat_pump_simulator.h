@@ -52,12 +52,6 @@ LinearModel build_linear_model(
     const PhysicalParameters& parameters,
     double time_step);
 
-Eigen::Vector3d linear_simulate(
-    const LinearModel& model,
-    const Eigen::Vector3d& current_state,
-    const Eigen::Vector3d& control_deviation,
-    double disturbance);
-
 Eigen::Vector3d nonlinear_simulate(
     const PhysicalParameters& parameters,
     const Eigen::Vector3d& current_state,
