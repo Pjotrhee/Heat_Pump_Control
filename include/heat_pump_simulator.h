@@ -116,7 +116,7 @@ Eigen::MatrixXd kronecker_product(
     const Eigen::MatrixXd& B);
 
 /**
- * @brief Builds the prediction matrices for the MPC controller.
+ * @brief Builds the prediction matrices for the MPC controller. Such that x = T * x0 + S * u.
  *
  * @param model Linear model of the heat pump system.
  * @param prediction_horizon Prediction horizon.

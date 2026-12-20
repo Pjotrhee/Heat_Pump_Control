@@ -56,7 +56,8 @@ LinearModel build_linear_model(
 
     Eigen::Vector3d B_d;
     B_d << 0.0, 0.0, -1.0 / parameters.c_building;
-
+    
+    // Descretize the continuous-time system using matrix exponential
     LinearModel model;
     model.A_d = (time_step * A).exp();
 
@@ -88,7 +89,8 @@ Eigen::Vector3d nonlinear_simulate(
     const Eigen::Vector3d& control_deviation,
     double disturbance,
     double time_step)
-{
+{   
+    // Adjust for the reference/equilibrium values
     const double t_cold = current_state[0] + parameters.t_cold_reference;
     const double t_hot = current_state[1] + parameters.t_hot_reference;
     const double t_b = current_state[2] + parameters.t_b_reference;
@@ -97,11 +99,13 @@ Eigen::Vector3d nonlinear_simulate(
     const double u2 = control_deviation[1] + parameters.u2_reference;
     const double u3 = control_deviation[2] + parameters.u3_reference;
 
+    // Compute the heat flows and power consumption
     const double q_exp = u3 * parameters.c4 * (t_hot - t_cold);
     const double q_s = u3 * parameters.c5;
     const double p_el =
         u3 * (parameters.b0 + parameters.b1 * (t_hot - parameters.t_ambient));
 
+    // Update the state using the nonlinear dynamics
     const double next_t_cold = t_cold + time_step
         * (parameters.c1 * u1 * (parameters.t_ambient - t_cold)
            + q_exp - q_s) / parameters.c_cold;
@@ -113,6 +117,7 @@ Eigen::Vector3d nonlinear_simulate(
            + parameters.c3 * (parameters.t_ambient - t_b) - disturbance)
             / parameters.c_building;
 
+    // Return the next state adjusted for the reference/equilibrium values
     return {
         next_t_cold - parameters.t_cold_reference,
         next_t_hot - parameters.t_hot_reference,
@@ -128,6 +133,7 @@ Eigen::Matrix3d lqr_gain(
     const Eigen::Matrix3d A = model.A_d;
     const Eigen::Matrix3d B = model.B_u_d;
 
+    // Solve the discrete-time algebraic Riccati equation (DARE) iteratively
     const int max_iterations = 1000;
     const double tolerance = 1e-9;
     for (int iteration = 0; iteration < max_iterations; ++iteration) {
@@ -164,10 +170,6 @@ PredictionMatrices build_prediction_matrices(
     const LinearModel& model,
     int prediction_horizon)
 {
-    if (prediction_horizon < 0) {
-        throw std::invalid_argument("Prediction horizon must not be negative");
-    }
-
     const Eigen::Index state_dimension = model.A_d.rows();
     const Eigen::Index input_dimension = model.B_u_d.cols();
     const Eigen::Index horizon = static_cast<Eigen::Index>(prediction_horizon);
@@ -220,10 +222,8 @@ CostMatrices prepare_mpc(
     const PredictionMatrices prediction_matrices =
         build_prediction_matrices(model, prediction_horizon);
 
-    const Eigen::MatrixXd R_tilde =
-        kronecker_product(Eigen::MatrixXd::Identity(prediction_horizon, prediction_horizon), weights.R);
-    const Eigen::MatrixXd Q_tilde =
-        kronecker_product(Eigen::MatrixXd::Identity(prediction_horizon, prediction_horizon), weights.Q);
+    const Eigen::MatrixXd R_tilde = kronecker_product(Eigen::MatrixXd::Identity(prediction_horizon, prediction_horizon), weights.R);
+    const Eigen::MatrixXd Q_tilde = kronecker_product(Eigen::MatrixXd::Identity(prediction_horizon, prediction_horizon), weights.Q);
 
     CostMatrices cost_matrices;
     const Eigen::Index state_dimension = model.A_d.rows();
@@ -238,14 +238,7 @@ CostMatrices prepare_mpc(
         prediction_matrices.S.bottomRows(horizon_rows).transpose()
         * Q_tilde
         * prediction_matrices.T.bottomRows(horizon_rows);
-
-    if (cost_matrices.H.rows() != horizon_columns
-        || cost_matrices.H.cols() != horizon_columns
-        || cost_matrices.h_pre.rows() != horizon_columns
-        || cost_matrices.h_pre.cols() != state_dimension) {
-        throw std::invalid_argument(
-            "MPC weights have inconsistent dimensions");
-    }
+    
     return cost_matrices;
 }
 
@@ -296,7 +289,7 @@ int main()
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
 
     const std::function<double(double)> disturbance =
-        [](double time) { return time >= 50.0 ? 200.0 : 0.0; };
+        [](double time) { return time >= 30.0 ? 200.0 : 0.0; };
 
     const std::filesystem::path csv_path =
         std::filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "simulation.csv";
@@ -309,10 +302,7 @@ int main()
     csv_file << "time,T_cold,T_hot,T_b\n";
     Eigen::Vector3d state = initial_state;
 
-    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
-    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
-    const Weights weights{Q, R};
-
+    const Weights weights;
     const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, weights);
 
     const CostMatrices mpc_cost_matrices =
