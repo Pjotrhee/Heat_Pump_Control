@@ -12,6 +12,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <vector>
+#include <algorithm>
 
 LinearModel build_linear_model(
     const PhysicalParameters& parameters,
@@ -129,26 +130,35 @@ Eigen::Matrix3d lqr_gain(
     const LinearModel& model,
     const Weights& weights)
 {
-    Eigen::Matrix3d P = Eigen::Matrix3d::Zero();
     const Eigen::Matrix3d A = model.A_d;
     const Eigen::Matrix3d B = model.B_u_d;
+    const Eigen::Matrix3d Q = weights.Q;
+    const Eigen::Matrix3d R = weights.R;
 
-    // Solve the discrete-time algebraic Riccati equation (DARE) iteratively
+    Eigen::Matrix3d P = Q;
+
     const int max_iterations = 1000;
     const double tolerance = 1e-9;
+
     for (int iteration = 0; iteration < max_iterations; ++iteration) {
-        const Eigen::Matrix3d K = weights.R.inverse() * B.transpose() * P;
-        const Eigen::Matrix3d A_cl = A - B * K;
+        const Eigen::Matrix3d S = R + B.transpose() * P * B;
+
         const Eigen::Matrix3d P_next =
-            A_cl.transpose() * P * A_cl + weights.Q + K.transpose() * weights.R * K;
+            Q + A.transpose() * P * A
+            - A.transpose() * P * B
+                * S.ldlt().solve(B.transpose() * P * A);
 
         if ((P_next - P).norm() < tolerance) {
+            P = P_next;
             break;
         }
+
         P = P_next;
     }
 
-    return weights.R.inverse() * B.transpose() * P;
+    const Eigen::Matrix3d S = R + B.transpose() * P * B;
+
+    return S.ldlt().solve(B.transpose() * P * A);
 }
 
 Eigen::MatrixXd kronecker_product(
@@ -281,15 +291,15 @@ int main()
 {
     const PhysicalParameters parameters;
     const double time_step = 0.1;
-    const int number_of_steps = 30000;
+    const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
     const bool use_mpc_controller = true;
-    const int prediction_horizon = 20;
+    const int prediction_horizon = 30;
     const LinearModel linear_model = build_linear_model(parameters, time_step);
 
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
 
     const std::function<double(double)> disturbance =
-        [](double time) { return time >= 30.0 ? 200.0 : 0.0; };
+        [](double time) { return time >= 23.0 ? 200.0 : 0.0; };
 
     const std::filesystem::path csv_path =
         std::filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "simulation.csv";
