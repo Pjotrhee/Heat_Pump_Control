@@ -17,9 +17,7 @@ TEST(LQRGainTest, GainDimensionsTest) {
     const PhysicalParameters parameters;
     const LinearModel linear_model = build_linear_model(parameters, 0.1);
 
-    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
-    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
-    const Weights weights{Q, R};
+    const Weights weights;
     const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, weights);
 
     EXPECT_EQ(linear_model.A_d.cols(), K_optimal.cols());
@@ -63,7 +61,7 @@ TEST(KroneckerTest, KroneckerProductTest) {
     const Eigen::MatrixXd A = Eigen::MatrixXd::Identity(2, 2);
     const Eigen::MatrixXd B = Eigen::MatrixXd::Random(3, 3);
 
-    const Eigen::MatrixXd kron_result = kron(A, B);
+    const Eigen::MatrixXd kron_result = kronecker_product(A, B);
     EXPECT_EQ(kron_result.rows(), A.rows() * B.rows());
     EXPECT_EQ(kron_result.cols(), A.cols() * B.cols());
 
@@ -78,7 +76,7 @@ TEST(PredictionMatricesTest, PredictionMatricesDimensionsTest) {
     const int horizon_N = 5;
 
     const PredictionMatrices prediction_matrices =
-        prediction_matrices_builder(linear_model, horizon_N);
+        build_prediction_matrices(linear_model, horizon_N);
 
     EXPECT_EQ(prediction_matrices.T.rows(), linear_model.A_d.rows() * (horizon_N + 1));
     EXPECT_EQ(prediction_matrices.T.cols(), linear_model.A_d.cols());
@@ -96,8 +94,8 @@ TEST(CostMatricesTest, CostMatricesDimensionsTest) {
     const Weights weights{Q, R};
 
     const CostMatrices cost_matrices =
-        cost_matrices_builder(linear_model, horizon_N, weights);
-    
+        prepare_mpc(linear_model, horizon_N, weights);
+
     const Eigen::Index state_dimension = linear_model.A_d.rows();
     const Eigen::Index input_dimension = linear_model.B_u_d.cols();
     const Eigen::Index horizon_columns = input_dimension * horizon_N;
@@ -119,7 +117,7 @@ TEST(MPCStepTest, MPCStepDimensionsTest) {
     const Weights weights{Q, R};
 
     const CostMatrices cost_matrices =
-        cost_matrices_builder(linear_model, horizon_N, weights);
+        prepare_mpc(linear_model, horizon_N, weights);
 
     const Eigen::Vector3d current_state = Eigen::Vector3d::Random();
 
