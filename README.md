@@ -13,8 +13,7 @@ Simulation and control (LQR and linear MPC) of a simple heat pump model in C++
 
 
 ## Simulation
-- `heat_pump_simulator` runs either the linear or nonlinear model as simulation model.
-- The nonlinear model is selected by default.
+- `heat_pump_simulator` runs the nonlinear model as simulation model.
 - Simulation results are written to `data/simulation.csv`.
 
 ## Plotting

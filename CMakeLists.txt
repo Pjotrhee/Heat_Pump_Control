@@ -1,3 +1,4 @@
+
 cmake_minimum_required(VERSION 3.18)
 
 project(Heat_Pump_Control LANGUAGES CXX)
@@ -203,5 +204,3 @@ endif()
 
 message(STATUS "Heat Pump Control configuration completed.")
 message(STATUS "Project testing enabled: ${BUILD_TESTING}")
-
-

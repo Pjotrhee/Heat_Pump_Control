@@ -12,6 +12,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <vector>
+#include <algorithm>
 
 LinearModel build_linear_model(
     const PhysicalParameters& parameters,
@@ -56,7 +57,8 @@ LinearModel build_linear_model(
 
     Eigen::Vector3d B_d;
     B_d << 0.0, 0.0, -1.0 / parameters.c_building;
-
+    
+    // Descretize the continuous-time system using matrix exponential
     LinearModel model;
     model.A_d = (time_step * A).exp();
 
@@ -82,24 +84,14 @@ LinearModel build_linear_model(
     return model;
 }
 
-Eigen::Vector3d linear_simulate(
-    const LinearModel& model,
-    const Eigen::Vector3d& current_state,
-    const Eigen::Vector3d& control_deviation,
-    double disturbance)
-{
-    return model.A_d * current_state
-        + model.B_u_d * control_deviation
-        + model.B_d_d * disturbance;
-}
-
 Eigen::Vector3d nonlinear_simulate(
     const PhysicalParameters& parameters,
     const Eigen::Vector3d& current_state,
     const Eigen::Vector3d& control_deviation,
     double disturbance,
     double time_step)
-{
+{   
+    // Adjust for the reference/equilibrium values
     const double t_cold = current_state[0] + parameters.t_cold_reference;
     const double t_hot = current_state[1] + parameters.t_hot_reference;
     const double t_b = current_state[2] + parameters.t_b_reference;
@@ -108,11 +100,13 @@ Eigen::Vector3d nonlinear_simulate(
     const double u2 = control_deviation[1] + parameters.u2_reference;
     const double u3 = control_deviation[2] + parameters.u3_reference;
 
+    // Compute the heat flows and power consumption
     const double q_exp = u3 * parameters.c4 * (t_hot - t_cold);
     const double q_s = u3 * parameters.c5;
     const double p_el =
         u3 * (parameters.b0 + parameters.b1 * (t_hot - parameters.t_ambient));
 
+    // Update the state using the nonlinear dynamics
     const double next_t_cold = t_cold + time_step
         * (parameters.c1 * u1 * (parameters.t_ambient - t_cold)
            + q_exp - q_s) / parameters.c_cold;
@@ -124,6 +118,7 @@ Eigen::Vector3d nonlinear_simulate(
            + parameters.c3 * (parameters.t_ambient - t_b) - disturbance)
             / parameters.c_building;
 
+    // Return the next state adjusted for the reference/equilibrium values
     return {
         next_t_cold - parameters.t_cold_reference,
         next_t_hot - parameters.t_hot_reference,
@@ -131,48 +126,42 @@ Eigen::Vector3d nonlinear_simulate(
     };
 }
 
-CostMatrices cost_matrices_builder(
+Eigen::Matrix3d lqr_gain(
     const LinearModel& model,
-    int horizon_N,
     const Weights& weights)
 {
-    if (horizon_N <= 0) {
-        throw std::invalid_argument("Prediction horizon must be positive");
+    const Eigen::Matrix3d A = model.A_d;
+    const Eigen::Matrix3d B = model.B_u_d;
+    const Eigen::Matrix3d Q = weights.Q;
+    const Eigen::Matrix3d R = weights.R;
+
+    Eigen::Matrix3d P = Q;
+
+    const int max_iterations = 1000;
+    const double tolerance = 1e-9;
+
+    for (int iteration = 0; iteration < max_iterations; ++iteration) {
+        const Eigen::Matrix3d S = R + B.transpose() * P * B;
+
+        const Eigen::Matrix3d P_next =
+            Q + A.transpose() * P * A
+            - A.transpose() * P * B
+                * S.ldlt().solve(B.transpose() * P * A);
+
+        if ((P_next - P).norm() < tolerance) {
+            P = P_next;
+            break;
+        }
+
+        P = P_next;
     }
 
-    const PredictionMatrices prediction_matrices =
-        prediction_matrices_builder(model, horizon_N);
+    const Eigen::Matrix3d S = R + B.transpose() * P * B;
 
-    const Eigen::MatrixXd R_tilde =
-        kron(Eigen::MatrixXd::Identity(horizon_N, horizon_N), weights.R);
-    const Eigen::MatrixXd Q_tilde =
-        kron(Eigen::MatrixXd::Identity(horizon_N, horizon_N), weights.Q);
-
-    CostMatrices cost_matrices;
-    const Eigen::Index state_dimension = model.A_d.rows();
-    const Eigen::Index input_dimension = model.B_u_d.cols();
-    const Eigen::Index horizon_rows = state_dimension * horizon_N;
-    const Eigen::Index horizon_columns = input_dimension * horizon_N;
-    cost_matrices.H =
-        prediction_matrices.S.bottomRows(horizon_rows).transpose()
-        * Q_tilde
-        * prediction_matrices.S.bottomRows(horizon_rows) + R_tilde;
-    cost_matrices.h_pre =
-        prediction_matrices.S.bottomRows(horizon_rows).transpose()
-        * Q_tilde
-        * prediction_matrices.T.bottomRows(horizon_rows);
-
-    if (cost_matrices.H.rows() != horizon_columns
-        || cost_matrices.H.cols() != horizon_columns
-        || cost_matrices.h_pre.rows() != horizon_columns
-        || cost_matrices.h_pre.cols() != state_dimension) {
-        throw std::invalid_argument(
-            "MPC weights have inconsistent dimensions");
-    }
-    return cost_matrices;
+    return S.ldlt().solve(B.transpose() * P * A);
 }
 
-Eigen::MatrixXd kron(
+Eigen::MatrixXd kronecker_product(
     const Eigen::MatrixXd& A,
     const Eigen::MatrixXd& B)
 {
@@ -187,17 +176,13 @@ Eigen::MatrixXd kron(
     return result;
 }
 
-PredictionMatrices prediction_matrices_builder(
+PredictionMatrices build_prediction_matrices(
     const LinearModel& model,
-    int horizon_N)
+    int prediction_horizon)
 {
-    if (horizon_N < 0) {
-        throw std::invalid_argument("Prediction horizon must not be negative");
-    }
-
     const Eigen::Index state_dimension = model.A_d.rows();
     const Eigen::Index input_dimension = model.B_u_d.cols();
-    const Eigen::Index horizon = static_cast<Eigen::Index>(horizon_N);
+    const Eigen::Index horizon = static_cast<Eigen::Index>(prediction_horizon);
 
     PredictionMatrices matrices;
     matrices.T = Eigen::MatrixXd::Zero(
@@ -239,15 +224,43 @@ PredictionMatrices prediction_matrices_builder(
     return matrices;
 }
 
+CostMatrices prepare_mpc(
+    const LinearModel& model,
+    int prediction_horizon,
+    const Weights& weights)
+{
+    const PredictionMatrices prediction_matrices =
+        build_prediction_matrices(model, prediction_horizon);
+
+    const Eigen::MatrixXd R_tilde = kronecker_product(Eigen::MatrixXd::Identity(prediction_horizon, prediction_horizon), weights.R);
+    const Eigen::MatrixXd Q_tilde = kronecker_product(Eigen::MatrixXd::Identity(prediction_horizon, prediction_horizon), weights.Q);
+
+    CostMatrices cost_matrices;
+    const Eigen::Index state_dimension = model.A_d.rows();
+    const Eigen::Index input_dimension = model.B_u_d.cols();
+    const Eigen::Index horizon_rows = state_dimension * prediction_horizon;
+    const Eigen::Index horizon_columns = input_dimension * prediction_horizon;
+    cost_matrices.H =
+        prediction_matrices.S.bottomRows(horizon_rows).transpose()
+        * Q_tilde
+        * prediction_matrices.S.bottomRows(horizon_rows) + R_tilde;
+    cost_matrices.h_pre =
+        prediction_matrices.S.bottomRows(horizon_rows).transpose()
+        * Q_tilde
+        * prediction_matrices.T.bottomRows(horizon_rows);
+    
+    return cost_matrices;
+}
+
 Eigen::Vector3d mpc_step(
     const LinearModel& model,
     const Eigen::Vector3d& current_state,
     const CostMatrices& cost_matrices,
-    int horizon_N)
+    int prediction_horizon)
 {
 
     const Eigen::Index input_dimension = model.B_u_d.cols();
-    const Eigen::Index variable_count = input_dimension * horizon_N;
+    const Eigen::Index variable_count = input_dimension * prediction_horizon;
 
     Eigen::Matrix<c_float, Eigen::Dynamic, 1> gradient =
         cost_matrices.h_pre * current_state;
@@ -274,45 +287,19 @@ Eigen::Vector3d mpc_step(
     return solver.getSolution().head<3>();
 }
 
-Eigen::Matrix3d lqr_gain(
-    const LinearModel& model,
-    const Weights& weights)
-{
-    Eigen::Matrix3d P = Eigen::Matrix3d::Zero();
-    const Eigen::Matrix3d A = model.A_d;
-    const Eigen::Matrix3d B = model.B_u_d;
-
-    const int max_iterations = 1000;
-    const double tolerance = 1e-9;
-    for (int iteration = 0; iteration < max_iterations; ++iteration) {
-        const Eigen::Matrix3d K = weights.R.inverse() * B.transpose() * P;
-        const Eigen::Matrix3d A_cl = A - B * K;
-        const Eigen::Matrix3d P_next =
-            A_cl.transpose() * P * A_cl + weights.Q + K.transpose() * weights.R * K;
-
-        if ((P_next - P).norm() < tolerance) {
-            break;
-        }
-        P = P_next;
-    }
-
-    return weights.R.inverse() * B.transpose() * P;
-}
-
 int main()
 {
     const PhysicalParameters parameters;
     const double time_step = 0.1;
-    const int number_of_steps = 30000;
-    const bool use_nonlinear_model = true;
+    const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
     const bool use_mpc_controller = true;
-    const int prediction_horizon = 20;
+    const int prediction_horizon = 30;
     const LinearModel linear_model = build_linear_model(parameters, time_step);
 
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
 
     const std::function<double(double)> disturbance =
-        [](double time) { return time >= 50.0 ? 200.0 : 0.0; };
+        [](double time) { return time >= 23.0 ? 200.0 : 0.0; };
 
     const std::filesystem::path csv_path =
         std::filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "simulation.csv";
@@ -325,14 +312,11 @@ int main()
     csv_file << "time,T_cold,T_hot,T_b\n";
     Eigen::Vector3d state = initial_state;
 
-    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
-    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
-    const Weights weights{Q, R};
-
+    const Weights weights;
     const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, weights);
 
     const CostMatrices mpc_cost_matrices =
-        cost_matrices_builder(linear_model, prediction_horizon, weights);
+        prepare_mpc(linear_model, prediction_horizon, weights);
 
     for (int step = 0; step <= number_of_steps; ++step) {
         const double time = step * time_step;
@@ -342,22 +326,11 @@ int main()
                  << state[1] << ','
                  << state[2] << '\n';
 
-        const Eigen::Vector3d control_input =
-            use_mpc_controller
-                ? mpc_step(
-                    linear_model,
-                    state,
-                    mpc_cost_matrices,
-                    prediction_horizon)
+        const Eigen::Vector3d control_input = use_mpc_controller ? mpc_step(linear_model, state, mpc_cost_matrices, prediction_horizon)
                 : -K_optimal * state;
 
-        if (use_nonlinear_model) {
-            state = nonlinear_simulate(
-                parameters, state, control_input, disturbance(time), time_step);
-        } else {
-            state = linear_simulate(
-                linear_model, state, control_input, disturbance(time));
-        }
+        state = nonlinear_simulate(parameters, state, control_input, disturbance(time), time_step);
+
     }
 
     std::cout << "Initial state: " << initial_state.transpose() << '\n';
