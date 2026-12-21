@@ -4,7 +4,7 @@ Simulation and control (LQR and linear MPC) of a simple heat pump model in C++
 
 ## Model
 - The simulator defines the physical parameters and operating point once.
-- It builds the discretized linear model in memory from those parameters.
+- It builds the discretized linear model from those parameters.
 - The nonlinear model uses the same parameter set and operating point.
 
 ## Control
