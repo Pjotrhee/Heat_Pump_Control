@@ -14,6 +14,7 @@
 #include <vector>
 #include <algorithm>
 
+
 LinearModel build_linear_model(
     const PhysicalParameters& parameters,
     double time_step)
