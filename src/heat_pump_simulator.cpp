@@ -301,8 +301,7 @@ int main()
     const std::function<double(double)> disturbance =
         [](double time) { return time >= 23.0 ? 200.0 : 0.0; };
 
-    const std::filesystem::path csv_path =
-        std::filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "simulation.csv";
+    const std::filesystem::path csv_path = std::filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "simulation.csv";
     std::filesystem::create_directories(csv_path.parent_path());
     std::ofstream csv_file(csv_path);
     if (!csv_file) {
@@ -315,8 +314,7 @@ int main()
     const Weights weights;
     const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, weights);
 
-    const CostMatrices mpc_cost_matrices =
-        prepare_mpc(linear_model, prediction_horizon, weights);
+    const CostMatrices mpc_cost_matrices = prepare_mpc(linear_model, prediction_horizon, weights);
 
     for (int step = 0; step <= number_of_steps; ++step) {
         const double time = step * time_step;
