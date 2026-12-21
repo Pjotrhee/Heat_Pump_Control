@@ -140,7 +140,7 @@ CostMatrices prepare_mpc(
     const Weights& weights);
 
 /**
- * @brief Computes the control input for one MPC step.
+ * @brief Computes the control input for one linear MPC step.
  *
  * @param model Linear model of the heat pump system.
  * @param current_state Current state of the system.
@@ -154,6 +154,14 @@ Eigen::Vector3d linear_mpc_step(
     const CostMatrices& cost_matrices,
     int prediction_horizon);
 
+/**
+ * @brief Computes the control input for one nonlinearMPC step.
+ *
+ * @param current_state Current state of the system.
+ * @param cost_matrices Cost matrices for the MPC controller.
+ * @param prediction_horizon Prediction horizon.
+ * @return Eigen::Vector3d Control input for the current step.
+ */
 Eigen::Vector3d nonlinear_mpc_step(
     const Eigen::Vector3d& current_state,
     const CostMatrices& cost_matrices,
