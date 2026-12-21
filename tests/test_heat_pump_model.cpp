@@ -124,7 +124,7 @@ TEST(MPCStepTest, MPCStepDimensionsTest) {
     const Eigen::Vector3d current_state = Eigen::Vector3d::Random();
 
     const Eigen::Vector3d control_input =
-        mpc_step(linear_model, current_state, cost_matrices, horizon_N);
+        linear_mpc_step(linear_model, current_state, cost_matrices, horizon_N);
 
     EXPECT_EQ(control_input.size(), linear_model.B_u_d.cols());
 }

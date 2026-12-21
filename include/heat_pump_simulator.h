@@ -148,8 +148,13 @@ CostMatrices prepare_mpc(
  * @param prediction_horizon Prediction horizon.
  * @return Eigen::Vector3d Control input for the current step.
  */
-Eigen::Vector3d mpc_step(
+Eigen::Vector3d linear_mpc_step(
     const LinearModel& model,
+    const Eigen::Vector3d& current_state,
+    const CostMatrices& cost_matrices,
+    int prediction_horizon);
+
+Eigen::Vector3d nonlinear_mpc_step(
     const Eigen::Vector3d& current_state,
     const CostMatrices& cost_matrices,
     int prediction_horizon);

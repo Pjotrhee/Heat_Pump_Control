@@ -252,7 +252,7 @@ CostMatrices prepare_mpc(
     return cost_matrices;
 }
 
-Eigen::Vector3d mpc_step(
+Eigen::Vector3d linear_mpc_step(
     const LinearModel& model,
     const Eigen::Vector3d& current_state,
     const CostMatrices& cost_matrices,
@@ -326,7 +326,7 @@ int main()
                  << state[1] << ','
                  << state[2] << '\n';
 
-        const Eigen::Vector3d control_input = use_mpc_controller ? mpc_step(linear_model, state, mpc_cost_matrices, prediction_horizon)
+        const Eigen::Vector3d control_input = use_mpc_controller ? linear_mpc_step(linear_model, state, mpc_cost_matrices, prediction_horizon)
                 : -K_optimal * state;
 
         state = nonlinear_simulate(parameters, state, control_input, disturbance(time), time_step);
