@@ -173,4 +173,14 @@ Eigen::Vector3d nonlinear_mpc_step(
     double disturbance,
     double time_step);
 
+double cost_computation(
+    const PhysicalParameters& parameters,
+    const Weights& weights,
+    Eigen::VectorXd control_horizon,
+    Eigen::Vector3d current_state,
+    int prediction_horizon,
+    double disturbance,
+    double time_step
+);
+
 #endif

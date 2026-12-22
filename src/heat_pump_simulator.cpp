@@ -287,6 +287,31 @@ Eigen::Vector3d linear_mpc_step(
     return solver.getSolution().head<3>();
 }
 
+double cost_computation(
+    const PhysicalParameters& parameters,
+    const Weights& weights,
+    Eigen::VectorXd control_horizon,
+    Eigen::Vector3d current_state,
+    int prediction_horizon,
+    double disturbance,
+    double time_step
+)
+{
+    int control_dimension = weights.R.cols();
+    Eigen::Vector3d state = current_state;
+    double cost = 0.0;
+
+    for (int i = 0; i < prediction_horizon; i++) {
+        Eigen::Vector3d control_input = control_horizon.segment(i * control_dimension, control_dimension);
+        state = nonlinear_simulate(parameters, state, control_input, disturbance, time_step);
+        cost += state.dot(weights.Q * state);
+        cost += control_input.dot(weights.R * control_input);
+    }
+    
+    return cost;
+}
+
+
 Eigen::Vector3d nonlinear_mpc_step(
     const PhysicalParameters& parameters,
     const Eigen::Vector3d& current_state,
@@ -294,29 +319,22 @@ Eigen::Vector3d nonlinear_mpc_step(
     int prediction_horizon,
     double disturbance,
     double time_step)
-    {   
-        int control_dimension = weights.R.cols();
-        Eigen::VectorXd control_horizon = Eigen::VectorXd::Zero(prediction_horizon * control_dimension);
+{   
+    int control_dimension = weights.R.cols();
+    Eigen::VectorXd control_horizon = Eigen::VectorXd::Zero(prediction_horizon * control_dimension);
 
-        for (int optimisation_step = 0; optimisation_step <=  10; optimisation_step++) {
+    for (int optimisation_step = 0; optimisation_step <=  10; optimisation_step++) {
 
-            Eigen::Vector3d state = current_state;
-            double cost = 0.0;
+        double cost = cost_computation(parameters, weights, control_horizon, current_state, prediction_horizon, disturbance, time_step);
 
-            for (int i = 0; i < prediction_horizon; i++) {
-                Eigen::Vector3d control_input = control_horizon.segment(i * control_dimension, control_dimension);
-                state = nonlinear_simulate(parameters, state, control_input, disturbance, time_step);
-                cost += (state.transpose() * weights.Q * state) + (control_input.transpose() * weights.R * control_input);
-            }
+        //Gradiant
 
-            //Gradiant
+        //Control_horizon update
+        //control_horizon = 
+    }
 
-            //Control_horizon update
-            //control_horizon = 
-        }
-
-        return Eigen::Vector3d::Zero(); // Placeholder for nonlinear MPC implementation
-    };
+    return Eigen::Vector3d::Zero(); // Placeholder for nonlinear MPC implementation
+};
 
 
 int main()
