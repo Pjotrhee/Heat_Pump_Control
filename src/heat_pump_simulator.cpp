@@ -287,7 +287,7 @@ Eigen::Vector3d linear_mpc_step(
     return solver.getSolution().head<3>();
 }
 
-double cost_computation(
+double calculate_cost(
     const PhysicalParameters& parameters,
     const Weights& weights,
     Eigen::VectorXd control_horizon,
@@ -311,6 +311,35 @@ double cost_computation(
     return cost;
 }
 
+Eigen::VectorXd calculate_gradient(
+    const PhysicalParameters& parameters,
+    const Weights& weights,
+    const Eigen::VectorXd& control_horizon,
+    const Eigen::Vector3d& current_state,
+    int prediction_horizon,
+    double disturbance,
+    double time_step
+)
+{
+    double epsilon = 1e-6;
+
+    Eigen::VectorXd gradient(control_horizon.size());
+
+    for (int i = 0; i < control_horizon.size(); i++) {
+
+        Eigen::VectorXd U_plus = control_horizon;
+        Eigen::VectorXd U_minus = control_horizon;
+        U_plus(i) += epsilon;
+        U_minus(i) -= epsilon;
+        double cost_plus = calculate_cost(parameters, weights, U_plus, current_state, prediction_horizon, disturbance, time_step);
+        double cost_minus = calculate_cost(parameters, weights, U_minus, current_state, prediction_horizon, disturbance, time_step);
+
+        gradient(i) = (cost_plus - cost_minus) / (2.0 * epsilon);
+    }
+
+    return gradient;
+}
+
 
 Eigen::Vector3d nonlinear_mpc_step(
     const PhysicalParameters& parameters,
@@ -325,8 +354,9 @@ Eigen::Vector3d nonlinear_mpc_step(
 
     for (int optimisation_step = 0; optimisation_step <=  10; optimisation_step++) {
 
-        double cost = cost_computation(parameters, weights, control_horizon, current_state, prediction_horizon, disturbance, time_step);
-        //Gradiant
+        double cost = calculate_cost(parameters, weights, control_horizon, current_state, prediction_horizon, disturbance, time_step);
+        
+        Eigen::VectorXd gradient = calculate_gradient(parameters, weights, control_horizon, current_state, prediction_horizon, disturbance, time_step);
 
         //Control_horizon update
         //control_horizon = 
@@ -342,7 +372,7 @@ int main()
     const double time_step = 0.1;
     const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
     const bool use_mpc_controller = true;
-    const int prediction_horizon = 30;
+    const int prediction_horizon = 3;
     const double disturbance_estimate = 0.0; // Temporary  
     const LinearModel linear_model = build_linear_model(parameters, time_step);
 
