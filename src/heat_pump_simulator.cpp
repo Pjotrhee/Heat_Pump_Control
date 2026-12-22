@@ -326,7 +326,6 @@ Eigen::Vector3d nonlinear_mpc_step(
     for (int optimisation_step = 0; optimisation_step <=  10; optimisation_step++) {
 
         double cost = cost_computation(parameters, weights, control_horizon, current_state, prediction_horizon, disturbance, time_step);
-
         //Gradiant
 
         //Control_horizon update
