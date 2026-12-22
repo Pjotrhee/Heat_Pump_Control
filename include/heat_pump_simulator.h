@@ -157,14 +157,20 @@ Eigen::Vector3d linear_mpc_step(
 /**
  * @brief Computes the control input for one nonlinearMPC step.
  *
+ * @param parameters Physical paremeters of the Heat pump system.
  * @param current_state Current state of the system.
- * @param cost_matrices Cost matrices for the MPC controller.
+ * @param weights Weight matrices for the MPC controller.
  * @param prediction_horizon Prediction horizon.
+ * @param disturbance Estimated disturbance size.
+ * @param time_step simulation and discretization time step
  * @return Eigen::Vector3d Control input for the current step.
  */
 Eigen::Vector3d nonlinear_mpc_step(
+    const PhysicalParameters& parameters,
     const Eigen::Vector3d& current_state,
-    const CostMatrices& cost_matrices,
-    int prediction_horizon);
+    const Weights& weights,
+    int prediction_horizon,
+    double disturbance,
+    double time_step);
 
 #endif

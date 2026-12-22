@@ -287,6 +287,38 @@ Eigen::Vector3d linear_mpc_step(
     return solver.getSolution().head<3>();
 }
 
+Eigen::Vector3d nonlinear_mpc_step(
+    const PhysicalParameters& parameters,
+    const Eigen::Vector3d& current_state,
+    const Weights& weights,
+    int prediction_horizon,
+    double disturbance,
+    double time_step)
+    {   
+        int control_dimension = weights.R.cols();
+        Eigen::VectorXd control_horizon = Eigen::VectorXd::Zero(prediction_horizon * control_dimension);
+
+        for (int optimisation_step = 0; optimisation_step <=  10; optimisation_step++) {
+
+            Eigen::Vector3d state = current_state;
+            double cost = 0.0;
+
+            for (int i = 0; i < prediction_horizon; i++) {
+                Eigen::Vector3d control_input = control_horizon.segment(i * control_dimension, control_dimension);
+                state = nonlinear_simulate(parameters, state, control_input, disturbance, time_step);
+                cost += (state.transpose() * weights.Q * state) + (control_input.transpose() * weights.R * control_input);
+            }
+
+            //Gradiant
+
+            //Control_horizon update
+            //control_horizon = 
+        }
+
+        return Eigen::Vector3d::Zero(); // Placeholder for nonlinear MPC implementation
+    };
+
+
 int main()
 {
     const PhysicalParameters parameters;
@@ -294,6 +326,7 @@ int main()
     const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
     const bool use_mpc_controller = true;
     const int prediction_horizon = 30;
+    const double disturbance_estimate = 0.0; // Temporary  
     const LinearModel linear_model = build_linear_model(parameters, time_step);
 
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
@@ -326,8 +359,10 @@ int main()
                  << state[1] << ','
                  << state[2] << '\n';
 
-        const Eigen::Vector3d control_input = use_mpc_controller ? linear_mpc_step(linear_model, state, mpc_cost_matrices, prediction_horizon)
-                : -K_optimal * state;
+        //const Eigen::Vector3d control_input = use_mpc_controller ? linear_mpc_step(linear_model, state, mpc_cost_matrices, prediction_horizon)
+        //        : -K_optimal * state;
+
+        const Eigen::Vector3d control_input = nonlinear_mpc_step(parameters, state, weights, prediction_horizon, disturbance_estimate, time_step);
 
         state = nonlinear_simulate(parameters, state, control_input, disturbance(time), time_step);
 
