@@ -421,7 +421,7 @@ Eigen::Vector3d nonlinear_mpc_step(
 int main()
 {
     const PhysicalParameters parameters;
-    const int controller_choice = 2;
+    const int controller_choice = 0;
     const double time_step = 0.1;
     const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
     const double disturbance_estimate = 0.0; // Temporary 
@@ -464,8 +464,19 @@ int main()
         prediction_horizon = 10;
     }
     
+    Eigen::Vector3d u_reference(
+        parameters.u1_reference,
+        parameters.u2_reference,
+        parameters.u3_reference
+    );
+    double clip_factor = 0.11;
+    Eigen::Vector3d u_min = Eigen::Vector3d::Zero();
+    Eigen::Vector3d u_max = Eigen::Vector3d::Ones();
+    Eigen::Vector3d deviation_min = u_min - u_reference;
+    Eigen::Vector3d deviation_max = u_max - u_reference;
 
     for (int step = 0; step <= number_of_steps; ++step) {
+        std::cout << "Step: " <<  step << '\n';
         const double time = step * time_step;
         csv_file << std::fixed << std::setprecision(10)
                  << time << ','
@@ -477,6 +488,8 @@ int main()
         if (controller_choice == 0)
         {
             control_input = -K_optimal * state;
+            control_input = control_input.cwiseMax(clip_factor * deviation_min).cwiseMin(clip_factor * deviation_max);
+
         }
         else if (controller_choice == 1)
         {
