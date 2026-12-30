@@ -421,7 +421,6 @@ Eigen::Vector3d nonlinear_mpc_step(
 int main()
 {
     const PhysicalParameters parameters;
-    const int controller_choice = 0;
     const double time_step = 0.1;
     const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
     const double disturbance_estimate = 0.0; // Temporary 
@@ -448,21 +447,9 @@ int main()
     LinearModel linear_model;
     int prediction_horizon;
     CostMatrices mpc_cost_matrices;
-    if (controller_choice == 0)
-    {
-        linear_model = build_linear_model(parameters, time_step);
-        K_optimal = dare(linear_model, weights);
-    }
-    else if (controller_choice == 1)
-    {
-        prediction_horizon = 30;
-        linear_model = build_linear_model(parameters, time_step);
-        mpc_cost_matrices = prepare_mpc(linear_model, prediction_horizon, weights);
-    }
-    else if (controller_choice == 2)
-    {
-        prediction_horizon = 10;
-    }
+
+    linear_model = build_linear_model(parameters, time_step);
+    K_optimal = dare(linear_model, weights);
     
     Eigen::Vector3d u_reference(
         parameters.u1_reference,
@@ -485,20 +472,9 @@ int main()
                  << state[2] << '\n';
 
         Eigen::Vector3d control_input;
-        if (controller_choice == 0)
-        {
-            control_input = -K_optimal * state;
-            control_input = control_input.cwiseMax(clip_factor * deviation_min).cwiseMin(clip_factor * deviation_max);
+        control_input = -K_optimal * state;
+        control_input = control_input.cwiseMax(clip_factor * deviation_min).cwiseMin(clip_factor * deviation_max);
 
-        }
-        else if (controller_choice == 1)
-        {
-            control_input = linear_mpc_step(linear_model, state, mpc_cost_matrices, prediction_horizon);
-        }
-        else if (controller_choice == 2)
-        {
-            control_input = nonlinear_mpc_step(parameters, state, weights, 10, disturbance_estimate, time_step);
-        }     
 
         state = nonlinear_simulate(parameters, state, control_input, disturbance(time), time_step);
 
