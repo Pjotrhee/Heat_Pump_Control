@@ -126,7 +126,7 @@ Eigen::Vector3d nonlinear_simulate(
     };
 }
 
-Eigen::Matrix3d lqr_gain(
+Eigen::Matrix3d dare(
     const LinearModel& model,
     const Weights& weights)
 {
@@ -451,7 +451,7 @@ int main()
     if (controller_choice == 0)
     {
         linear_model = build_linear_model(parameters, time_step);
-        K_optimal = lqr_gain(linear_model, weights);
+        K_optimal = dare(linear_model, weights);
     }
     else if (controller_choice == 1)
     {

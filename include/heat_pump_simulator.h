@@ -64,6 +64,11 @@ struct CostMatrices {
     Eigen::MatrixXd h_pre;
 };
 
+struct Reference {
+    Eigen::Vector3d state;
+    Eigen::Vector3d input;
+};
+
 /**
  * @brief Builds the linear model of the heat pump system.
  *
@@ -99,7 +104,7 @@ Eigen::Vector3d nonlinear_simulate(
  * @param weights Weights for the LQR controller.
  * @return Eigen::Matrix3d Optimal LQR gain matrix.
  */
-Eigen::Matrix3d lqr_gain(
+Eigen::Matrix3d dare(
     const LinearModel& model,
     const Weights& weights
 );
@@ -216,5 +221,16 @@ Eigen::Vector3d nonlinear_mpc_step(
     int prediction_horizon,
     double disturbance,
     double time_step);
+
+/**
+ * @brief Computes the control and state references
+ *
+ * @param model Linear model of the heat pump system.
+ * @param disturbance_estimate Last disturbance estimate.
+ * @return Eigen::Vector3d Control input for the current step.
+ */
+Reference target_selector(
+    const LinearModel& model,
+    const double& disturbance_estimate);
 
 #endif

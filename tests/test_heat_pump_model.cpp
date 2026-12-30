@@ -18,7 +18,7 @@ TEST(LQRGainTest, GainDimensionsTest) {
     const LinearModel linear_model = build_linear_model(parameters, 0.1);
 
     const Weights weights;
-    const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, weights);
+    const Eigen::Matrix3d K_optimal = dare(linear_model, weights);
 
     EXPECT_EQ(linear_model.A_d.cols(), K_optimal.cols());
     EXPECT_EQ(linear_model.B_u_d.cols(), K_optimal.rows());
@@ -32,7 +32,7 @@ TEST(LQRGainTest, StabilizesTheSystem) {
     const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
     const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
     const Weights weights{Q, R};
-    const Eigen::Matrix3d K_optimal = lqr_gain(linear_model, weights);
+    const Eigen::Matrix3d K_optimal = dare(linear_model, weights);
     const Eigen::Matrix3d closed_loop =
         linear_model.A_d - linear_model.B_u_d * K_optimal;
 
