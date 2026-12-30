@@ -417,6 +417,16 @@ Eigen::Vector3d nonlinear_mpc_step(
     return control_horizon.segment<3>(0);
 };
 
+Reference target_selector(
+    const LinearModel& model,
+    const double& disturbance_estimate)
+    {
+        Reference initial_reference;
+        Eigen::Vector3d initial_reference.state = Eigen::Vector3d::Zero();
+        Eigen::Vector3d initial_reference.input = Eigen::Vector3d::Zero();
+        return initial_reference
+    };
+
 
 int main()
 {
