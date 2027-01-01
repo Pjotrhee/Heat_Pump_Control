@@ -10,6 +10,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <vector>
 #include <algorithm>
@@ -580,15 +581,30 @@ Reference target_selector(
 int main()
 {
     const PhysicalParameters parameters;
-    const int controller_choice = 2;
+    const int controller_choice = 0;
     const double time_step = 0.1;
     const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
     double disturbance_estimate = 0.0;
 
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
 
+    std::mt19937 random_generator(42);
+    std::normal_distribution<double> disturbance_noise(0.0, 100.0);
+    double disturbance_value = 0.0;
+    double disturbance_slope = 0.0;
+    int disturbance_slope_counter = 0;
+    // Change the slope every 10 minutes; otherwise continue linearly.
     const std::function<double(double)> disturbance =
-        [](double time) { return time >= 23.0 ? 200.0 : 0.0; };
+        [&](double) {
+            if (disturbance_slope_counter == 0) {
+                disturbance_slope =
+                    disturbance_noise(random_generator) / 600.0;
+            }
+            disturbance_value += disturbance_slope * time_step;
+            disturbance_slope_counter =
+                (disturbance_slope_counter + 1) % 6000;
+            return disturbance_value;
+        };
 
     const std::filesystem::path csv_path =
         std::filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "simulation.csv";
