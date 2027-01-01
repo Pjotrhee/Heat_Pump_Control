@@ -122,6 +122,7 @@ set(BUILD_TESTING ${PROJECT_BUILD_TESTING})
 
 add_executable(heat_pump_simulator
     src/heat_pump_simulator.cpp
+    src/home_simulator.cpp
 )
 
 target_link_libraries(heat_pump_simulator
@@ -167,6 +168,7 @@ if(BUILD_TESTING)
     add_executable(test_heat_pump_model
         tests/test_heat_pump_model.cpp
         src/heat_pump_simulator.cpp
+        src/home_simulator.cpp
     )
 
     target_link_libraries(test_heat_pump_model
