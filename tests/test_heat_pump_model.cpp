@@ -88,3 +88,34 @@ TEST(WeightsTest, WeightsDimensionsAreConsistent) {
     EXPECT_EQ(weights.R.cols(), linear_model.B_u_d.cols());
 }
 
+TEST(TargetSelectorTest, RequestedStateIsUsedAsReference) {
+    const PhysicalParameters parameters;
+    const LinearModel linear_model =
+        build_linear_model(parameters, 0.1);
+    const Eigen::Vector3d requested_state(1.0, 2.0, 3.0);
+
+    const Reference reference =
+        target_selector(linear_model, 0.0, requested_state);
+
+    EXPECT_TRUE(reference.state.isApprox(requested_state, 1e-3));
+}
+
+TEST(HeatPumpStepTest, StepReturnsConsistentResults) {
+    const PhysicalParameters parameters;
+    HeatPumpSimulation simulation =
+        build_heat_pump_simulation(parameters, 0.1);
+    HeatPumpStepInput input;
+    input.disturbance = 10.0;
+
+    const HeatPumpStepResult result =
+        simulate_heat_pump_step(simulation, input);
+
+    EXPECT_TRUE(result.next_state.allFinite());
+    EXPECT_TRUE(result.estimated_state.allFinite());
+    EXPECT_TRUE(result.control_input.allFinite());
+    EXPECT_TRUE(result.reference.state.allFinite());
+    EXPECT_TRUE(result.reference.input.allFinite());
+    EXPECT_GE(result.control_input.minCoeff(), -parameters.u1_equilibrium);
+    EXPECT_LE(result.control_input.maxCoeff(), 1.0);
+}
+

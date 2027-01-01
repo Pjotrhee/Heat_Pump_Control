@@ -217,6 +217,17 @@ Reference target_selector(
     const LinearModel& model,
     const double& disturbance_estimate)
 {
+    return target_selector(
+        model,
+        disturbance_estimate,
+        Eigen::Vector3d::Zero());
+}
+
+Reference target_selector(
+    const LinearModel& model,
+    const double& disturbance_estimate,
+    const Eigen::Vector3d& requested_state)
+{
     const Eigen::MatrixXd A = model.A_d;
     const Eigen::MatrixXd B = model.B_u_d;
     const Eigen::MatrixXd C = model.C;
@@ -244,7 +255,7 @@ Reference target_selector(
 
     // Equality constraints:
     // (I - A) * x - B * u = Bd * disturbance_estimate
-    // C * x = -Dd * disturbance_estimate
+    // C * x = requested_state - Dd * disturbance_estimate
     Eigen::MatrixXd A_qp = Eigen::MatrixXd::Zero(nc, nz);
 
     A_qp.block(0, 0, n, n) =
@@ -256,7 +267,8 @@ Reference target_selector(
     Eigen::VectorXd rhs(nc);
 
     rhs.head(n) = Bd.col(0) * disturbance_estimate;
-    rhs.tail(k) = -Dd.col(0) * disturbance_estimate;
+    rhs.tail(k) =
+        requested_state - Dd.col(0) * disturbance_estimate;
 
     // Convert constraint matrix to sparse format for OSQP.
     Eigen::SparseMatrix<double> A_sparse = A_qp.sparseView();
@@ -290,6 +302,86 @@ Reference target_selector(
     return result;
 }
 
+HeatPumpSimulation build_heat_pump_simulation(
+    const PhysicalParameters& parameters,
+    double time_step)
+{
+    HeatPumpSimulation simulation;
+    simulation.parameters = parameters;
+    simulation.time_step = time_step;
+    simulation.linear_model =
+        build_linear_model(parameters, time_step);
+
+    const Weights weights;
+    simulation.K_optimal = dare_gain(
+        simulation.linear_model.A_d,
+        simulation.linear_model.B_u_d,
+        weights.Q,
+        weights.R);
+
+    Eigen::Matrix4d observer_Q = Eigen::Matrix4d::Identity();
+    observer_Q(2, 2) = 20.0;
+    observer_Q(3, 3) = 1e12;
+    const Eigen::Matrix3d observer_R = Eigen::Matrix3d::Identity();
+    simulation.observer = build_observer_model(
+        simulation.linear_model,
+        observer_Q,
+        observer_R);
+
+    return simulation;
+}
+
+HeatPumpStepResult simulate_heat_pump_step(
+    HeatPumpSimulation& simulation,
+    const HeatPumpStepInput& input)
+{
+    const double disturbance_estimate = simulation.observer_state(3);
+    const Reference reference = target_selector(
+        simulation.linear_model,
+        disturbance_estimate,
+        input.requested_state);
+
+    const Eigen::Vector3d estimated_state =
+        simulation.observer_state.head<3>();
+    Eigen::Vector3d control_input =
+        reference.input
+        - simulation.K_optimal
+            * (estimated_state - reference.state);
+
+    const Eigen::Vector3d u_equilibrium(
+        simulation.parameters.u1_equilibrium,
+        simulation.parameters.u2_equilibrium,
+        simulation.parameters.u3_equilibrium);
+    const Eigen::Vector3d deviation_min =
+        Eigen::Vector3d::Zero() - u_equilibrium;
+    const Eigen::Vector3d deviation_max =
+        Eigen::Vector3d::Ones() - u_equilibrium;
+    control_input =
+        control_input.cwiseMax(deviation_min).cwiseMin(deviation_max);
+
+    const Eigen::Vector3d next_state = nonlinear_simulate(
+        simulation.parameters,
+        input.state,
+        control_input,
+        input.disturbance,
+        simulation.time_step);
+
+    const Eigen::Vector4d next_observer_state = observer_update(
+        simulation.observer,
+        simulation.observer_state,
+        control_input,
+        next_state);
+    simulation.observer_state = next_observer_state;
+
+    HeatPumpStepResult result;
+    result.next_state = next_state;
+    result.estimated_state = next_observer_state.head<3>();
+    result.disturbance_estimate = next_observer_state(3);
+    result.control_input = control_input;
+    result.reference = reference;
+    return result;
+}
+
 
 
 int main()
@@ -297,8 +389,6 @@ int main()
     const PhysicalParameters parameters;
     const double time_step = 0.1;
     const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
-    double disturbance_estimate = 0.0;
-
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
 
     // Random disturbance generator
@@ -330,38 +420,8 @@ int main()
     csv_file << "time,T_cold,T_hot,T_b\n";
     Eigen::Vector3d state = initial_state;
 
-    const Weights weights;
-    
-    Eigen::Matrix3d K_optimal;
-    const LinearModel linear_model = build_linear_model(parameters, time_step);
-
-    K_optimal = dare_gain(
-        linear_model.A_d,
-        linear_model.B_u_d,
-        weights.Q,
-        weights.R);
-   
-    Eigen::Matrix4d observer_Q = Eigen::Matrix4d::Identity();
-    observer_Q(2, 2) = 20.0;
-    observer_Q(3, 3) = 1e12;
-    const Eigen::Matrix3d observer_R = Eigen::Matrix3d::Identity();
-    // The fourth state estimates the constant disturbance acting on T_b.
-    const ObserverModel observer =
-        build_observer_model(linear_model, observer_Q, observer_R);
-
-    Eigen::Vector4d observer_state = Eigen::Vector4d::Zero();
-    Eigen::Vector3d estimated_state = Eigen::Vector3d::Zero();
-    
-    Eigen::Vector3d u_equilibrium(
-        parameters.u1_equilibrium,
-        parameters.u2_equilibrium,
-        parameters.u3_equilibrium
-    );
-
-    Eigen::Vector3d u_min = Eigen::Vector3d::Zero();
-    Eigen::Vector3d u_max = Eigen::Vector3d::Ones();
-    Eigen::Vector3d deviation_min = u_min - u_equilibrium;
-    Eigen::Vector3d deviation_max = u_max - u_equilibrium;
+    HeatPumpSimulation simulation =
+        build_heat_pump_simulation(parameters, time_step);
 
     for (int step = 0; step <= number_of_steps; ++step) {
         std::cout << "Step: " <<  step << '\n';
@@ -372,22 +432,14 @@ int main()
                  << state[1] << ','
                  << state[2] << '\n';
 
-        const Reference reference =
-            target_selector(linear_model, disturbance_estimate);
-        Eigen::Vector3d control_input;
+        HeatPumpStepInput input;
+        input.state = state;
+        input.requested_state = Eigen::Vector3d::Zero();
+        input.disturbance = disturbance(time);
 
-        // Offset-free LQR uses the disturbance-adjusted state/input reference.
-        control_input = reference.input - K_optimal * (estimated_state - reference.state);
-        control_input = control_input.cwiseMax(deviation_min).cwiseMin(deviation_max);
-
-
-        state = nonlinear_simulate(parameters, state, control_input, disturbance(time), time_step);
-
-        // Correct the extended state estimate with the measured plant state.
-        observer_state =
-            observer_update(observer, observer_state, control_input, state);
-        estimated_state = observer_state.head<3>();
-        disturbance_estimate = observer_state(3);
+        const HeatPumpStepResult result =
+            simulate_heat_pump_step(simulation, input);
+        state = result.next_state;
 
     }
 

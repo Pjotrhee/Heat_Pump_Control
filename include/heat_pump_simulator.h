@@ -61,6 +61,29 @@ struct Reference {
     Eigen::Vector3d input;
 };
 
+struct HeatPumpSimulation {
+    PhysicalParameters parameters;
+    LinearModel linear_model;
+    Eigen::Matrix3d K_optimal;
+    ObserverModel observer;
+    Eigen::Vector4d observer_state = Eigen::Vector4d::Zero();
+    double time_step = 0.1;
+};
+
+struct HeatPumpStepInput {
+    Eigen::Vector3d state = Eigen::Vector3d::Zero();
+    Eigen::Vector3d requested_state = Eigen::Vector3d::Zero();
+    double disturbance = 0.0;
+};
+
+struct HeatPumpStepResult {
+    Eigen::Vector3d next_state;
+    Eigen::Vector3d estimated_state;
+    double disturbance_estimate = 0.0;
+    Eigen::Vector3d control_input;
+    Reference reference;
+};
+
 /**
  * @brief Builds the linear model of the heat pump system.
  *
@@ -126,5 +149,18 @@ Eigen::Vector4d observer_update(
 Reference target_selector(
     const LinearModel& model,
     const double& disturbance_estimate);
+
+Reference target_selector(
+    const LinearModel& model,
+    const double& disturbance_estimate,
+    const Eigen::Vector3d& requested_state);
+
+HeatPumpSimulation build_heat_pump_simulation(
+    const PhysicalParameters& parameters,
+    double time_step);
+
+HeatPumpStepResult simulate_heat_pump_step(
+    HeatPumpSimulation& simulation,
+    const HeatPumpStepInput& input);
 
 #endif
