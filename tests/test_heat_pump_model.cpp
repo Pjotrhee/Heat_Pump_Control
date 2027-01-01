@@ -18,7 +18,8 @@ TEST(LQRGainTest, GainDimensionsTest) {
     const LinearModel linear_model = build_linear_model(parameters, 0.1);
 
     const Weights weights;
-    const Eigen::Matrix3d K_optimal = dare(linear_model, weights);
+    const Eigen::Matrix3d K_optimal =
+        dare_gain(linear_model.A_d, linear_model.B_u_d, weights.Q, weights.R);
 
     EXPECT_EQ(linear_model.A_d.cols(), K_optimal.cols());
     EXPECT_EQ(linear_model.B_u_d.cols(), K_optimal.rows());
@@ -32,7 +33,8 @@ TEST(LQRGainTest, StabilizesTheSystem) {
     const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
     const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
     const Weights weights{Q, R};
-    const Eigen::Matrix3d K_optimal = dare(linear_model, weights);
+    const Eigen::Matrix3d K_optimal =
+        dare_gain(linear_model.A_d, linear_model.B_u_d, weights.Q, weights.R);
     const Eigen::Matrix3d closed_loop =
         linear_model.A_d - linear_model.B_u_d * K_optimal;
 
@@ -41,6 +43,25 @@ TEST(LQRGainTest, StabilizesTheSystem) {
     for (Eigen::Index index = 0; index < solver.eigenvalues().size(); ++index) {
         EXPECT_LT(std::abs(solver.eigenvalues()[index]), 1.0);
     }
+}
+
+TEST(ObserverGainTest, ExtendedObserverGainDimensions) {
+    const PhysicalParameters parameters;
+    const LinearModel linear_model = build_linear_model(parameters, 0.1);
+
+    const Eigen::Matrix4d observer_Q = Eigen::Matrix4d::Identity();
+    const Eigen::Matrix3d observer_R = Eigen::Matrix3d::Identity();
+    const ObserverModel observer =
+        build_observer_model(linear_model, observer_Q, observer_R);
+
+    EXPECT_EQ(observer.A.rows(), 4);
+    EXPECT_EQ(observer.A.cols(), 4);
+    EXPECT_EQ(observer.B.rows(), 4);
+    EXPECT_EQ(observer.B.cols(), 3);
+    EXPECT_EQ(observer.C.rows(), 3);
+    EXPECT_EQ(observer.C.cols(), 4);
+    EXPECT_EQ(observer.L.rows(), 4);
+    EXPECT_EQ(observer.L.cols(), 3);
 }
 
 TEST(WeightsTest, WeightsDimensionsAreConsistent) {

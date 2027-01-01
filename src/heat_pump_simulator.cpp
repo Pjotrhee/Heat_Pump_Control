@@ -126,24 +126,31 @@ Eigen::Vector3d nonlinear_simulate(
     };
 }
 
-Eigen::Matrix3d dare(
-    const LinearModel& model,
-    const Weights& weights)
+// Generic DARE gain; used directly for LQR and through the dual problem for observers.
+Eigen::MatrixXd dare_gain(
+    const Eigen::MatrixXd& A,
+    const Eigen::MatrixXd& B,
+    const Eigen::MatrixXd& Q,
+    const Eigen::MatrixXd& R)
 {
-    const Eigen::Matrix3d A = model.A_d;
-    const Eigen::Matrix3d B = model.B_u_d;
-    const Eigen::Matrix3d Q = weights.Q;
-    const Eigen::Matrix3d R = weights.R;
+    if (A.rows() != A.cols()
+        || B.rows() != A.rows()
+        || Q.rows() != A.rows()
+        || Q.cols() != A.rows()
+        || R.rows() != B.cols()
+        || R.cols() != B.cols()) {
+        throw std::invalid_argument("DARE matrices have inconsistent dimensions");
+    }
 
-    Eigen::Matrix3d P = Q;
+    Eigen::MatrixXd P = Q;
 
     const int max_iterations = 1000;
     const double tolerance = 1e-9;
 
     for (int iteration = 0; iteration < max_iterations; ++iteration) {
-        const Eigen::Matrix3d S = R + B.transpose() * P * B;
+        const Eigen::MatrixXd S = R + B.transpose() * P * B;
 
-        const Eigen::Matrix3d P_next =
+        const Eigen::MatrixXd P_next =
             Q + A.transpose() * P * A
             - A.transpose() * P * B
                 * S.ldlt().solve(B.transpose() * P * A);
@@ -156,9 +163,52 @@ Eigen::Matrix3d dare(
         P = P_next;
     }
 
-    const Eigen::Matrix3d S = R + B.transpose() * P * B;
+    const Eigen::MatrixXd S = R + B.transpose() * P * B;
 
     return S.ldlt().solve(B.transpose() * P * A);
+}
+
+// Adds a constant disturbance estimate as a fourth extended state.
+ObserverModel build_observer_model(
+    const LinearModel& model,
+    const Eigen::Matrix4d& observer_Q,
+    const Eigen::Matrix3d& observer_R)
+{
+    ObserverModel observer;
+    observer.A.setZero();
+    observer.A.block<3, 3>(0, 0) = model.A_d;
+    observer.A.block<3, 1>(0, 3) = model.B_d_d;
+    observer.A(3, 3) = 1.0;
+
+    observer.B.setZero();
+    observer.B.block<3, 3>(0, 0) = model.B_u_d;
+
+    observer.C.setZero();
+    observer.C.block<3, 3>(0, 0) = model.C;
+
+    // Dual DARE: A_ext^T and C_ext^T produce the observer gain after transpose.
+    const Eigen::MatrixXd dual_gain =
+        dare_gain(
+            observer.A.transpose(),
+            observer.C.transpose(),
+            observer_Q,
+            observer_R);
+    observer.L = dual_gain.transpose();
+    return observer;
+}
+
+// Prediction-correction step for the extended disturbance observer.
+Eigen::Vector4d observer_update(
+    const ObserverModel& observer,
+    const Eigen::Vector4d& observer_state,
+    const Eigen::Vector3d& control_input,
+    const Eigen::Vector3d& measured_state)
+{
+    const Eigen::Vector4d prediction =
+        observer.A * observer_state + observer.B * control_input;
+    const Eigen::Vector3d innovation =
+        measured_state - observer.C * prediction;
+    return prediction + observer.L * innovation;
 }
 
 Eigen::MatrixXd kronecker_product(
@@ -503,7 +553,7 @@ int main()
     const int controller_choice = 0;
     const double time_step = 0.1;
     const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
-    const double disturbance_estimate = 0.0; // Temporary 
+    double disturbance_estimate = 0.0;
 
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
 
@@ -524,31 +574,43 @@ int main()
     const Weights weights;
     
     Eigen::Matrix3d K_optimal;
-    LinearModel linear_model;
+    const LinearModel linear_model = build_linear_model(parameters, time_step);
     int prediction_horizon;
     CostMatrices mpc_cost_matrices;
     if (controller_choice == 0)
     {
-        linear_model = build_linear_model(parameters, time_step);
-        K_optimal = dare(linear_model, weights);
+        K_optimal = dare_gain(
+            linear_model.A_d,
+            linear_model.B_u_d,
+            weights.Q,
+            weights.R);
     }
     else if (controller_choice == 1)
     {
         prediction_horizon = 30;
-        linear_model = build_linear_model(parameters, time_step);
         mpc_cost_matrices = prepare_mpc(linear_model, prediction_horizon, weights);
     }
     else if (controller_choice == 2)
     {
         prediction_horizon = 10;
     }
+
+    Eigen::Matrix4d observer_Q = Eigen::Matrix4d::Identity();
+    observer_Q(2, 2) = 20.0;
+    const Eigen::Matrix3d observer_R = Eigen::Matrix3d::Identity();
+    // The fourth state estimates the constant disturbance acting on T_b.
+    const ObserverModel observer =
+        build_observer_model(linear_model, observer_Q, observer_R);
+
+    Eigen::Vector4d observer_state = Eigen::Vector4d::Zero();
+    Eigen::Vector3d estimated_state = Eigen::Vector3d::Zero();
     
     Eigen::Vector3d u_reference(
         parameters.u1_reference,
         parameters.u2_reference,
         parameters.u3_reference
     );
-    double clip_factor = 0.11;
+
     Eigen::Vector3d u_min = Eigen::Vector3d::Zero();
     Eigen::Vector3d u_max = Eigen::Vector3d::Ones();
     Eigen::Vector3d deviation_min = u_min - u_reference;
@@ -566,8 +628,13 @@ int main()
         Eigen::Vector3d control_input;
         if (controller_choice == 0)
         {
-            control_input = -K_optimal * state;
-            control_input = control_input.cwiseMax(clip_factor * deviation_min).cwiseMin(clip_factor * deviation_max);
+            // Offset-free LQR uses the disturbance-adjusted state/input reference.
+            const Reference reference =
+                target_selector(linear_model, disturbance_estimate);
+            control_input =
+                reference.input
+                - K_optimal * (estimated_state - reference.state);
+            control_input = control_input.cwiseMax(deviation_min).cwiseMin(deviation_max);
 
         }
         else if (controller_choice == 1)
@@ -576,10 +643,16 @@ int main()
         }
         else if (controller_choice == 2)
         {
-            control_input = nonlinear_mpc_step(parameters, state, weights, 10, disturbance_estimate, time_step);
+            control_input = nonlinear_mpc_step(parameters, state, weights, 10, 0.0, time_step);
         }     
 
         state = nonlinear_simulate(parameters, state, control_input, disturbance(time), time_step);
+
+        // Correct the extended state estimate with the measured plant state.
+        observer_state =
+            observer_update(observer, observer_state, control_input, state);
+        estimated_state = observer_state.head<3>();
+        disturbance_estimate = observer_state(3);
 
     }
 

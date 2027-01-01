@@ -64,6 +64,13 @@ struct CostMatrices {
     Eigen::MatrixXd h_pre;
 };
 
+struct ObserverModel {
+    Eigen::Matrix4d A;
+    Eigen::Matrix<double, 4, 3> B;
+    Eigen::Matrix<double, 3, 4> C;
+    Eigen::Matrix<double, 4, 3> L;
+};
+
 struct Reference {
     Eigen::Vector3d state;
     Eigen::Vector3d input;
@@ -98,16 +105,31 @@ Eigen::Vector3d nonlinear_simulate(
     double time_step);
 
 /**
- * @brief Computes the optimal LQR gain for the linear model.
+ * @brief Computes the DARE feedback gain for arbitrary A, B, Q and R matrices.
  *
- * @param model Linear model of the heat pump system.
- * @param weights Weights for the LQR controller.
- * @return Eigen::Matrix3d Optimal LQR gain matrix.
+ * @param A State transition matrix.
+ * @param B Input matrix.
+ * @param Q State cost matrix.
+ * @param R Input cost matrix.
+ * @return Eigen::MatrixXd DARE feedback gain matrix.
  */
-Eigen::Matrix3d dare(
-    const LinearModel& model,
-    const Weights& weights
+Eigen::MatrixXd dare_gain(
+    const Eigen::MatrixXd& A,
+    const Eigen::MatrixXd& B,
+    const Eigen::MatrixXd& Q,
+    const Eigen::MatrixXd& R
 );
+
+ObserverModel build_observer_model(
+    const LinearModel& model,
+    const Eigen::Matrix4d& observer_Q,
+    const Eigen::Matrix3d& observer_R);
+
+Eigen::Vector4d observer_update(
+    const ObserverModel& observer,
+    const Eigen::Vector4d& observer_state,
+    const Eigen::Vector3d& control_input,
+    const Eigen::Vector3d& measured_state);
 
 /**
  * @brief Computes the Kronecker product of two matrices.
