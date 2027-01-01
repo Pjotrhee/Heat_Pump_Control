@@ -168,7 +168,6 @@ if(BUILD_TESTING)
     add_executable(test_heat_pump_model
         tests/test_heat_pump_model.cpp
         src/heat_pump_simulator.cpp
-        src/home_simulator.cpp
     )
 
     target_link_libraries(test_heat_pump_model
@@ -193,6 +192,27 @@ if(BUILD_TESTING)
     add_test(
         NAME test_heat_pump_model
         COMMAND test_heat_pump_model
+    )
+
+    add_executable(test_home_model
+        tests/test_home_model.cpp
+        src/home_simulator.cpp
+    )
+
+    target_link_libraries(test_home_model
+        PRIVATE
+            GTest::gtest_main
+            Eigen3::Eigen
+    )
+
+    target_include_directories(test_home_model
+        PRIVATE
+            include
+    )
+
+    add_test(
+        NAME test_home_model
+        COMMAND test_home_model
     )
 
     message(STATUS "Heat Pump Control tests registered.")
