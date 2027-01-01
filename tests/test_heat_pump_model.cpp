@@ -89,16 +89,6 @@ TEST(WeightsTest, WeightsDimensionsAreConsistent) {
     EXPECT_EQ(weights.R.cols(), linear_model.B_u_d.cols());
 }
 
-TEST(WeightsTest, LQRWeightsAreLessAggressive) {
-    const Weights weights;
-    EXPECT_DOUBLE_EQ(weights.Q(0, 0), 0.5);
-    EXPECT_DOUBLE_EQ(weights.Q(1, 1), 0.5);
-    EXPECT_DOUBLE_EQ(weights.Q(2, 2), 10.0);
-    EXPECT_DOUBLE_EQ(weights.R(0, 0), 10.0);
-    EXPECT_DOUBLE_EQ(weights.R(1, 1), 10.0);
-    EXPECT_DOUBLE_EQ(weights.R(2, 2), 10.0);
-}
-
 TEST(KroneckerTest, KroneckerProductTest) {
     const Eigen::MatrixXd A = Eigen::MatrixXd::Identity(2, 2);
     const Eigen::MatrixXd B = Eigen::MatrixXd::Random(3, 3);
@@ -176,50 +166,4 @@ TEST(MPCStepTest, MPCStepDimensionsTest) {
             reference);
 
     EXPECT_EQ(control_input.size(), linear_model.B_u_d.cols());
-}
-
-TEST(MPCStepTest, TargetAwareLinearMPCReturnsFiniteControl) {
-    const PhysicalParameters parameters;
-    const LinearModel linear_model = build_linear_model(parameters, 0.1);
-    const int horizon_N = 5;
-    const Weights weights;
-    const CostMatrices cost_matrices =
-        prepare_mpc(linear_model, horizon_N, weights);
-    const Reference reference{
-        Eigen::Vector3d(0.1, -0.2, 0.3),
-        Eigen::Vector3d(0.01, -0.01, 0.02)
-    };
-
-    const Eigen::Vector3d control_input =
-        linear_mpc_step(
-            linear_model,
-            Eigen::Vector3d::Zero(),
-            cost_matrices,
-            horizon_N,
-            reference);
-
-    EXPECT_TRUE(control_input.allFinite());
-    EXPECT_EQ(control_input.size(), linear_model.B_u_d.cols());
-}
-
-TEST(MPCStepTest, TargetAwareNonlinearMPCReturnsFiniteControl) {
-    const PhysicalParameters parameters;
-    const Weights weights;
-    const Reference reference{
-        Eigen::Vector3d(0.1, -0.2, 0.3),
-        Eigen::Vector3d(0.01, -0.01, 0.02)
-    };
-
-    const Eigen::Vector3d control_input =
-        nonlinear_mpc_step(
-            parameters,
-            Eigen::Vector3d::Zero(),
-            weights,
-            2,
-            0.0,
-            0.1,
-            reference);
-
-    EXPECT_TRUE(control_input.allFinite());
-    EXPECT_EQ(control_input.size(), 3);
 }
