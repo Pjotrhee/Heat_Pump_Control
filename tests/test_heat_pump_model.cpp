@@ -163,8 +163,63 @@ TEST(MPCStepTest, MPCStepDimensionsTest) {
 
     const Eigen::Vector3d current_state = Eigen::Vector3d::Random();
 
+    const Reference reference{
+        Eigen::Vector3d::Zero(),
+        Eigen::Vector3d::Zero()
+    };
     const Eigen::Vector3d control_input =
-        linear_mpc_step(linear_model, current_state, cost_matrices, horizon_N);
+        linear_mpc_step(
+            linear_model,
+            current_state,
+            cost_matrices,
+            horizon_N,
+            reference);
 
     EXPECT_EQ(control_input.size(), linear_model.B_u_d.cols());
+}
+
+TEST(MPCStepTest, TargetAwareLinearMPCReturnsFiniteControl) {
+    const PhysicalParameters parameters;
+    const LinearModel linear_model = build_linear_model(parameters, 0.1);
+    const int horizon_N = 5;
+    const Weights weights;
+    const CostMatrices cost_matrices =
+        prepare_mpc(linear_model, horizon_N, weights);
+    const Reference reference{
+        Eigen::Vector3d(0.1, -0.2, 0.3),
+        Eigen::Vector3d(0.01, -0.01, 0.02)
+    };
+
+    const Eigen::Vector3d control_input =
+        linear_mpc_step(
+            linear_model,
+            Eigen::Vector3d::Zero(),
+            cost_matrices,
+            horizon_N,
+            reference);
+
+    EXPECT_TRUE(control_input.allFinite());
+    EXPECT_EQ(control_input.size(), linear_model.B_u_d.cols());
+}
+
+TEST(MPCStepTest, TargetAwareNonlinearMPCReturnsFiniteControl) {
+    const PhysicalParameters parameters;
+    const Weights weights;
+    const Reference reference{
+        Eigen::Vector3d(0.1, -0.2, 0.3),
+        Eigen::Vector3d(0.01, -0.01, 0.02)
+    };
+
+    const Eigen::Vector3d control_input =
+        nonlinear_mpc_step(
+            parameters,
+            Eigen::Vector3d::Zero(),
+            weights,
+            2,
+            0.0,
+            0.1,
+            reference);
+
+    EXPECT_TRUE(control_input.allFinite());
+    EXPECT_EQ(control_input.size(), 3);
 }

@@ -179,7 +179,8 @@ Eigen::Vector3d linear_mpc_step(
     const LinearModel& model,
     const Eigen::Vector3d& current_state,
     const CostMatrices& cost_matrices,
-    int prediction_horizon);
+    int prediction_horizon,
+    const Reference& reference);
 
 /**
  * @brief Computes the cost for a certain control horizon.
@@ -200,7 +201,8 @@ double calculate_cost(
     Eigen::Vector3d current_state,
     int prediction_horizon,
     double disturbance,
-    double time_step
+    double time_step,
+    const Reference& reference
 );
 
 /**
@@ -222,7 +224,8 @@ Eigen::VectorXd calculate_gradient(
     const Eigen::Vector3d& current_state,
     int prediction_horizon,
     double disturbance,
-    double time_step
+    double time_step,
+    const Reference& reference
 );
 
 /**
@@ -242,7 +245,8 @@ Eigen::Vector3d nonlinear_mpc_step(
     const Weights& weights,
     int prediction_horizon,
     double disturbance,
-    double time_step);
+    double time_step,
+    const Reference& reference);
 
 /**
  * @brief Computes the control and state references

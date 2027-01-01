@@ -306,14 +306,17 @@ Eigen::Vector3d linear_mpc_step(
     const LinearModel& model,
     const Eigen::Vector3d& current_state,
     const CostMatrices& cost_matrices,
-    int prediction_horizon)
+    int prediction_horizon,
+    const Reference& reference)
 {
 
     const Eigen::Index input_dimension = model.B_u_d.cols();
     const Eigen::Index variable_count = input_dimension * prediction_horizon;
 
+    const Eigen::Vector3d state_deviation =
+        current_state - reference.state;
     Eigen::Matrix<c_float, Eigen::Dynamic, 1> gradient =
-        cost_matrices.h_pre * current_state;
+        cost_matrices.h_pre * state_deviation;
     const Eigen::SparseMatrix<double> hessian =
         cost_matrices.H.sparseView();
 
@@ -334,7 +337,9 @@ Eigen::Vector3d linear_mpc_step(
         throw std::runtime_error("OSQP did not solve the MPC problem");
     }
 
-    return solver.getSolution().head<3>();
+    const Eigen::Vector3d control_deviation =
+        solver.getSolution().head<3>();
+    return reference.input + control_deviation;
 }
 
 double calculate_cost(
@@ -344,7 +349,8 @@ double calculate_cost(
     Eigen::Vector3d current_state,
     int prediction_horizon,
     double disturbance,
-    double time_step
+    double time_step,
+    const Reference& reference
 )
 {
     int control_dimension = weights.R.cols();
@@ -352,10 +358,15 @@ double calculate_cost(
     double cost = 0.0;
 
     for (int i = 0; i < prediction_horizon; i++) {
-        Eigen::Vector3d control_input = control_horizon.segment(i * control_dimension, control_dimension);
+        Eigen::Vector3d control_input =
+            control_horizon.segment(i * control_dimension, control_dimension);
         state = nonlinear_simulate(parameters, state, control_input, disturbance, time_step);
-        cost += state.dot(weights.Q * state);
-        cost += control_input.dot(weights.R * control_input);
+        const Eigen::Vector3d state_deviation =
+            state - reference.state;
+        const Eigen::Vector3d control_deviation =
+            control_input - reference.input;
+        cost += state_deviation.dot(weights.Q * state_deviation);
+        cost += control_deviation.dot(weights.R * control_deviation);
     }
     
     return cost;
@@ -368,7 +379,8 @@ Eigen::VectorXd calculate_gradient(
     const Eigen::Vector3d& current_state,
     int prediction_horizon,
     double disturbance,
-    double time_step
+    double time_step,
+    const Reference& reference
 )
 {
     double epsilon = 1e-6;
@@ -381,8 +393,12 @@ Eigen::VectorXd calculate_gradient(
         Eigen::VectorXd U_minus = control_horizon;
         U_plus(i) += epsilon;
         U_minus(i) -= epsilon;
-        double cost_plus = calculate_cost(parameters, weights, U_plus, current_state, prediction_horizon, disturbance, time_step);
-        double cost_minus = calculate_cost(parameters, weights, U_minus, current_state, prediction_horizon, disturbance, time_step);
+        double cost_plus = calculate_cost(
+            parameters, weights, U_plus, current_state,
+            prediction_horizon, disturbance, time_step, reference);
+        double cost_minus = calculate_cost(
+            parameters, weights, U_minus, current_state,
+            prediction_horizon, disturbance, time_step, reference);
 
         gradient(i) = (cost_plus - cost_minus) / (2.0 * epsilon);
     }
@@ -397,16 +413,26 @@ Eigen::Vector3d nonlinear_mpc_step(
     const Weights& weights,
     int prediction_horizon,
     double disturbance,
-    double time_step)
+    double time_step,
+    const Reference& reference)
 {   
     int control_dimension = weights.R.cols();
     int control_size = prediction_horizon * control_dimension;
-    Eigen::VectorXd control_horizon = Eigen::VectorXd::Zero(prediction_horizon * control_dimension);
+    Eigen::VectorXd control_horizon(
+        prediction_horizon * control_dimension);
+    for (int step = 0; step < prediction_horizon; ++step) {
+        control_horizon.segment<3>(step * control_dimension) =
+            reference.input;
+    }
 
     Eigen::MatrixXd H = Eigen::MatrixXd::Identity(control_size, control_size);
 
-    double cost = calculate_cost(parameters, weights, control_horizon, current_state, prediction_horizon, disturbance, time_step);
-    Eigen::VectorXd gradient = calculate_gradient(parameters, weights, control_horizon, current_state, prediction_horizon, disturbance, time_step );
+    double cost = calculate_cost(
+        parameters, weights, control_horizon, current_state,
+        prediction_horizon, disturbance, time_step, reference);
+    Eigen::VectorXd gradient = calculate_gradient(
+        parameters, weights, control_horizon, current_state,
+        prediction_horizon, disturbance, time_step, reference);
 
     // BFGS optimization loop
     for (int iteration = 0; iteration < 50; iteration++)
@@ -432,7 +458,9 @@ Eigen::Vector3d nonlinear_mpc_step(
         while (alpha >= 1e-8)
         {
             U_new = control_horizon + alpha * direction;
-            new_cost = calculate_cost(parameters, weights, U_new, current_state, prediction_horizon, disturbance, time_step);
+            new_cost = calculate_cost(
+                parameters, weights, U_new, current_state,
+                prediction_horizon, disturbance, time_step, reference);
             if (new_cost <= cost + c * alpha * gradient.dot(direction))
             {
                 accepted = true;
@@ -444,7 +472,9 @@ Eigen::Vector3d nonlinear_mpc_step(
             break;
 
         // Updating the Hessian
-        Eigen::VectorXd new_gradient = calculate_gradient(parameters, weights, U_new, current_state, prediction_horizon, disturbance, time_step);
+        Eigen::VectorXd new_gradient = calculate_gradient(
+            parameters, weights, U_new, current_state,
+            prediction_horizon, disturbance, time_step, reference);
         Eigen::VectorXd s = U_new - control_horizon;
         Eigen::VectorXd y = new_gradient - gradient;
         double ys = y.dot(s);
@@ -550,7 +580,7 @@ Reference target_selector(
 int main()
 {
     const PhysicalParameters parameters;
-    const int controller_choice = 0;
+    const int controller_choice = 2;
     const double time_step = 0.1;
     const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
     double disturbance_estimate = 0.0;
@@ -626,12 +656,12 @@ int main()
                  << state[1] << ','
                  << state[2] << '\n';
 
+        const Reference reference =
+            target_selector(linear_model, disturbance_estimate);
         Eigen::Vector3d control_input;
         if (controller_choice == 0)
         {
             // Offset-free LQR uses the disturbance-adjusted state/input reference.
-            const Reference reference =
-                target_selector(linear_model, disturbance_estimate);
             control_input =
                 reference.input
                 - K_optimal * (estimated_state - reference.state);
@@ -640,11 +670,23 @@ int main()
         }
         else if (controller_choice == 1)
         {
-            control_input = linear_mpc_step(linear_model, state, mpc_cost_matrices, prediction_horizon);
+            control_input = linear_mpc_step(
+                linear_model,
+                estimated_state,
+                mpc_cost_matrices,
+                prediction_horizon,
+                reference);
         }
         else if (controller_choice == 2)
         {
-            control_input = nonlinear_mpc_step(parameters, state, weights, 10, 0.0, time_step);
+            control_input = nonlinear_mpc_step(
+                parameters,
+                estimated_state,
+                weights,
+                10,
+                disturbance_estimate,
+                time_step,
+                reference);
         }     
 
         state = nonlinear_simulate(parameters, state, control_input, disturbance(time), time_step);
