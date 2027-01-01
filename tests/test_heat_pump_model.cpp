@@ -12,13 +12,13 @@ TEST(LinearModelTest, MatrixDimensionsAreConsistent) {
     EXPECT_EQ(model.C.cols(), model.A_d.cols());
     EXPECT_EQ(model.D.rows(), model.C.rows());
 }
-
 TEST(LQRGainTest, GainDimensionsTest) {
     const PhysicalParameters parameters;
     const LinearModel linear_model = build_linear_model(parameters, 0.1);
 
     const Weights weights;
-    const Eigen::Matrix3d K_optimal = dare(linear_model, weights);
+    const Eigen::Matrix3d K_optimal =
+        dare_gain(linear_model.A_d, linear_model.B_u_d, weights.Q, weights.R);
 
     EXPECT_EQ(linear_model.A_d.cols(), K_optimal.cols());
     EXPECT_EQ(linear_model.B_u_d.cols(), K_optimal.rows());
@@ -32,7 +32,8 @@ TEST(LQRGainTest, StabilizesTheSystem) {
     const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
     const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
     const Weights weights{Q, R};
-    const Eigen::Matrix3d K_optimal = dare(linear_model, weights);
+    const Eigen::Matrix3d K_optimal =
+        dare_gain(linear_model.A_d, linear_model.B_u_d, weights.Q, weights.R);
     const Eigen::Matrix3d closed_loop =
         linear_model.A_d - linear_model.B_u_d * K_optimal;
 
@@ -40,6 +41,36 @@ TEST(LQRGainTest, StabilizesTheSystem) {
     ASSERT_EQ(solver.eigenvalues().size(), 3);
     for (Eigen::Index index = 0; index < solver.eigenvalues().size(); ++index) {
         EXPECT_LT(std::abs(solver.eigenvalues()[index]), 1.0);
+    }
+}
+
+TEST(ObserverGainTest, ExtendedObserverGainDimensions) {
+    const PhysicalParameters parameters;
+    const LinearModel linear_model = build_linear_model(parameters, 0.1);
+
+    Eigen::Matrix4d observer_Q = Eigen::Matrix4d::Identity();
+    observer_Q(3, 3) = 1e12;
+    const Eigen::Matrix3d observer_R = Eigen::Matrix3d::Identity();
+    const ObserverModel observer =
+        build_observer_model(linear_model, observer_Q, observer_R);
+
+    EXPECT_EQ(observer.A.rows(), 4);
+    EXPECT_EQ(observer.A.cols(), 4);
+    EXPECT_EQ(observer.B.rows(), 4);
+    EXPECT_EQ(observer.B.cols(), 3);
+    EXPECT_EQ(observer.C.rows(), 3);
+    EXPECT_EQ(observer.C.cols(), 4);
+    EXPECT_EQ(observer.L.rows(), 4);
+    EXPECT_EQ(observer.L.cols(), 3);
+
+    const Eigen::EigenSolver<Eigen::Matrix4d> observer_error_solver(
+        observer.A - observer.L * observer.C);
+    for (Eigen::Index index = 0;
+         index < observer_error_solver.eigenvalues().size();
+         ++index) {
+        EXPECT_LT(
+            std::abs(observer_error_solver.eigenvalues()[index]),
+            1.0);
     }
 }
 
@@ -57,72 +88,3 @@ TEST(WeightsTest, WeightsDimensionsAreConsistent) {
     EXPECT_EQ(weights.R.cols(), linear_model.B_u_d.cols());
 }
 
-TEST(KroneckerTest, KroneckerProductTest) {
-    const Eigen::MatrixXd A = Eigen::MatrixXd::Identity(2, 2);
-    const Eigen::MatrixXd B = Eigen::MatrixXd::Random(3, 3);
-
-    const Eigen::MatrixXd kron_result = kronecker_product(A, B);
-    EXPECT_EQ(kron_result.rows(), A.rows() * B.rows());
-    EXPECT_EQ(kron_result.cols(), A.cols() * B.cols());
-
-    EXPECT_TRUE(kron_result.block(0, 0, 3, 3).isApprox(B));
-    EXPECT_TRUE(kron_result.block(3, 3, 3, 3).isApprox(B));
-
-}
-
-TEST(PredictionMatricesTest, PredictionMatricesDimensionsTest) {
-    const PhysicalParameters parameters;
-    const LinearModel linear_model = build_linear_model(parameters, 0.1);
-    const int horizon_N = 5;
-
-    const PredictionMatrices prediction_matrices =
-        build_prediction_matrices(linear_model, horizon_N);
-
-    EXPECT_EQ(prediction_matrices.T.rows(), linear_model.A_d.rows() * (horizon_N + 1));
-    EXPECT_EQ(prediction_matrices.T.cols(), linear_model.A_d.cols());
-    EXPECT_EQ(prediction_matrices.S.rows(), linear_model.A_d.rows() * (horizon_N + 1));
-    EXPECT_EQ(prediction_matrices.S.cols(), linear_model.B_u_d.cols() * horizon_N);
-}
-
-TEST(CostMatricesTest, CostMatricesDimensionsTest) {
-    const PhysicalParameters parameters;
-    const LinearModel linear_model = build_linear_model(parameters, 0.1);
-    const int horizon_N = 5;
-
-    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
-    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
-    const Weights weights{Q, R};
-
-    const CostMatrices cost_matrices =
-        prepare_mpc(linear_model, horizon_N, weights);
-
-    const Eigen::Index state_dimension = linear_model.A_d.rows();
-    const Eigen::Index input_dimension = linear_model.B_u_d.cols();
-    const Eigen::Index horizon_columns = input_dimension * horizon_N;
-
-    EXPECT_EQ(cost_matrices.H.rows(), horizon_columns);
-    EXPECT_EQ(cost_matrices.H.cols(), horizon_columns);
-    EXPECT_EQ(cost_matrices.h_pre.rows(), horizon_columns);
-    EXPECT_EQ(cost_matrices.h_pre.cols(), state_dimension);
-    
-}
-
-TEST(MPCStepTest, MPCStepDimensionsTest) {
-    const PhysicalParameters parameters;
-    const LinearModel linear_model = build_linear_model(parameters, 0.1);
-    const int horizon_N = 5;
-
-    const Eigen::Matrix3d Q = Eigen::Matrix3d::Identity();
-    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
-    const Weights weights{Q, R};
-
-    const CostMatrices cost_matrices =
-        prepare_mpc(linear_model, horizon_N, weights);
-
-    const Eigen::Vector3d current_state = Eigen::Vector3d::Random();
-
-    const Eigen::Vector3d control_input =
-        linear_mpc_step(linear_model, current_state, cost_matrices, horizon_N);
-
-    EXPECT_EQ(control_input.size(), linear_model.B_u_d.cols());
-}

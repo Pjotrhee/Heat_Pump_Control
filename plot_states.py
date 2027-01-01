@@ -3,7 +3,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 
-
 def main():
     simulation_path = Path(__file__).resolve().parent / "data" / "simulation.csv"
     simulation = pd.read_csv(simulation_path)
@@ -19,7 +18,6 @@ def main():
     axis.grid()
     axis.legend()
     plt.show(block=True)
-
 
 if __name__ == "__main__":
     main()
