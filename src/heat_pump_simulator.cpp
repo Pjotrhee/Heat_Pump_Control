@@ -417,15 +417,84 @@ Eigen::Vector3d nonlinear_mpc_step(
     return control_horizon.segment<3>(0);
 };
 
+
 Reference target_selector(
     const LinearModel& model,
     const double& disturbance_estimate)
-    {
-        Reference initial_reference;
-        Eigen::Vector3d initial_reference.state = Eigen::Vector3d::Zero();
-        Eigen::Vector3d initial_reference.input = Eigen::Vector3d::Zero();
-        return initial_reference
-    };
+{
+    const Eigen::MatrixXd A = model.A_d;
+    const Eigen::MatrixXd B = model.B_u_d;
+    const Eigen::MatrixXd C = model.C;
+    const Eigen::MatrixXd Bd = model.B_d_d;
+    const Eigen::MatrixXd Dd = model.D;
+
+    const int n = A.rows();
+    const int m = B.cols();
+    const int k = C.rows();
+
+    const int nz = n + m;
+    const int nc = n + k;
+
+    // Hessian matrix defining the quadratic cost function:
+    // min 0.5 * z' * P * z + q' * z, where z = [x; u].
+    // Only the input variables are penalised, giving the cost u' * u.
+    Eigen::SparseMatrix<double> P(nz, nz);
+    P.reserve(m);
+
+    for (int i = 0; i < m; ++i)
+        P.insert(n + i, n + i) = 2.0;
+
+    // Linear cost term (zero for this optimisation problem).
+    Eigen::VectorXd q = Eigen::VectorXd::Zero(nz);
+
+    // Equality constraints:
+    // (I - A) * x - B * u = Bd * disturbance_estimate
+    // C * x = -Dd * disturbance_estimate
+    Eigen::MatrixXd A_qp = Eigen::MatrixXd::Zero(nc, nz);
+
+    A_qp.block(0, 0, n, n) =
+        Eigen::MatrixXd::Identity(n, n) - A;
+
+    A_qp.block(0, n, n, m) = -B;
+    A_qp.block(n, 0, k, n) = C;
+
+    Eigen::VectorXd rhs(nc);
+
+    rhs.head(n) = Bd.col(0) * disturbance_estimate;
+    rhs.tail(k) = -Dd.col(0) * disturbance_estimate;
+
+    // Convert constraint matrix to sparse format for OSQP.
+    Eigen::SparseMatrix<double> A_sparse = A_qp.sparseView();
+
+    // Initialise and configure OSQP solver.
+    OsqpEigen::Solver solver;
+
+    solver.settings()->setVerbosity(false);
+
+    solver.data()->setNumberOfVariables(nz);
+    solver.data()->setNumberOfConstraints(nc);
+
+    solver.data()->setHessianMatrix(P);
+    solver.data()->setGradient(q);
+    solver.data()->setLinearConstraintsMatrix(A_sparse);
+    solver.data()->setLowerBound(rhs);
+    solver.data()->setUpperBound(rhs);
+
+    solver.initSolver();
+
+    // Solve the quadratic optimisation problem.
+    solver.solveProblem();
+
+    // Extract optimal state and input.
+    const Eigen::VectorXd solution = solver.getSolution();
+
+    Reference result;
+    result.state = solution.head(n);
+    result.input = solution.tail(m);
+
+    return result;
+}
+
 
 
 int main()
