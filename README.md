@@ -1,5 +1,4 @@
 # Heat_Pump_Control
-
 Simulation and control (LQR, linear MPC or nonlinear MPC) of a simple heat pump model in C++
 
 ## Model
