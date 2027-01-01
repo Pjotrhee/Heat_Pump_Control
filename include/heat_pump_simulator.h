@@ -42,27 +42,11 @@ struct LinearModel {
 };
 
 /**
- * @brief Weights for the LQR and MPC controller.
+ * @brief Weights for the LQR controller.
  */
 struct Weights {
     Eigen::MatrixXd Q = Eigen::Vector3d(0.5, 0.5, 10.0).asDiagonal();
     Eigen::MatrixXd R = Eigen::Vector3d(10.0, 10.0, 10.0).asDiagonal();
-};
-
-/**
- * @brief Prediction matrices for the MPC controller.
- */
-struct PredictionMatrices {
-    Eigen::MatrixXd T;
-    Eigen::MatrixXd S;
-};
-
-/**
- * @brief Cost matrices for the MPC controller.
- */
-struct CostMatrices {
-    Eigen::MatrixXd H;
-    Eigen::MatrixXd h_pre;
 };
 
 struct ObserverModel {
@@ -131,123 +115,6 @@ Eigen::Vector4d observer_update(
     const Eigen::Vector4d& observer_state,
     const Eigen::Vector3d& control_input,
     const Eigen::Vector3d& measured_state);
-
-/**
- * @brief Computes the Kronecker product of two matrices.
- *
- * @param A First matrix.
- * @param B Second matrix.
- * @return Eigen::MatrixXd Kronecker product of A and B.
- */
-Eigen::MatrixXd kronecker_product(
-    const Eigen::MatrixXd& A,
-    const Eigen::MatrixXd& B);
-
-/**
- * @brief Builds the prediction matrices for the MPC controller. Such that x = T * x0 + S * u.
- *
- * @param model Linear model of the heat pump system.
- * @param prediction_horizon Prediction horizon.
- * @return PredictionMatrices Prediction matrices for the MPC controller.
- */
-PredictionMatrices build_prediction_matrices(
-    const LinearModel& model,
-    int prediction_horizon);
-
-/**
- * @brief Prepares the cost matrices for the MPC controller.
- *
- * @param model Linear model of the heat pump system.
- * @param prediction_horizon Prediction horizon.
- * @param weights Weights for the MPC controller.
- * @return CostMatrices Cost matrices for the MPC controller.
- */
-CostMatrices prepare_mpc(
-    const LinearModel& model,
-    int prediction_horizon,
-    const Weights& weights);
-
-/**
- * @brief Computes the control input for one linear MPC step.
- *
- * @param model Linear model of the heat pump system.
- * @param current_state Current state of the system.
- * @param cost_matrices Cost matrices for the MPC controller.
- * @param prediction_horizon Prediction horizon.
- * @return Eigen::Vector3d Control input for the current step.
- */
-Eigen::Vector3d linear_mpc_step(
-    const LinearModel& model,
-    const Eigen::Vector3d& current_state,
-    const CostMatrices& cost_matrices,
-    int prediction_horizon,
-    const Reference& reference);
-
-/**
- * @brief Computes the cost for a certain control horizon.
- *
- * @param parameters Physical paremeters of the Heat pump system.
- * @param weights Weight matrices for the MPC controller.
- * @param control_horizon control inputs over the prediction horizon.
- * @param current_state Current state of the system.
- * @param prediction_horizon Prediction horizon.
- * @param disturbance Estimated disturbance size.
- * @param time_step simulation and discretization time step
- * @return Eigen::Vector3d Control input for the current step.
- */
-double calculate_cost(
-    const PhysicalParameters& parameters,
-    const Weights& weights,
-    Eigen::VectorXd control_horizon,
-    Eigen::Vector3d current_state,
-    int prediction_horizon,
-    double disturbance,
-    double time_step,
-    const Reference& reference
-);
-
-/**
- * @brief Computes the gradient for a certain control horizon.
- *
- * @param parameters Physical paremeters of the Heat pump system.
- * @param weights Weight matrices for the MPC controller.
- * @param control_horizon control inputs over the prediction horizon.
- * @param current_state Current state of the system.
- * @param prediction_horizon Prediction horizon.
- * @param disturbance Estimated disturbance size.
- * @param time_step simulation and discretization time step
- * @return Eigen::Vector3d Control input for the current step.
- */
-Eigen::VectorXd calculate_gradient(
-    const PhysicalParameters& parameters,
-    const Weights& weights,
-    const Eigen::VectorXd& control_horizon,
-    const Eigen::Vector3d& current_state,
-    int prediction_horizon,
-    double disturbance,
-    double time_step,
-    const Reference& reference
-);
-
-/**
- * @brief Computes the control input for one nonlinearMPC step.
- *
- * @param parameters Physical paremeters of the Heat pump system.
- * @param current_state Current state of the system.
- * @param weights Weight matrices for the MPC controller.
- * @param prediction_horizon Prediction horizon.
- * @param disturbance Estimated disturbance size.
- * @param time_step simulation and discretization time step
- * @return Eigen::Vector3d Control input for the current step.
- */
-Eigen::Vector3d nonlinear_mpc_step(
-    const PhysicalParameters& parameters,
-    const Eigen::Vector3d& current_state,
-    const Weights& weights,
-    int prediction_horizon,
-    double disturbance,
-    double time_step,
-    const Reference& reference);
 
 /**
  * @brief Computes the control and state references
