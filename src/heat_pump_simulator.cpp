@@ -597,6 +597,7 @@ int main()
 
     Eigen::Matrix4d observer_Q = Eigen::Matrix4d::Identity();
     observer_Q(2, 2) = 20.0;
+    observer_Q(3, 3) = 1e12;
     const Eigen::Matrix3d observer_R = Eigen::Matrix3d::Identity();
     // The fourth state estimates the constant disturbance acting on T_b.
     const ObserverModel observer =

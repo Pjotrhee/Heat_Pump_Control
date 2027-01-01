@@ -49,7 +49,8 @@ TEST(ObserverGainTest, ExtendedObserverGainDimensions) {
     const PhysicalParameters parameters;
     const LinearModel linear_model = build_linear_model(parameters, 0.1);
 
-    const Eigen::Matrix4d observer_Q = Eigen::Matrix4d::Identity();
+    Eigen::Matrix4d observer_Q = Eigen::Matrix4d::Identity();
+    observer_Q(3, 3) = 1e12;
     const Eigen::Matrix3d observer_R = Eigen::Matrix3d::Identity();
     const ObserverModel observer =
         build_observer_model(linear_model, observer_Q, observer_R);
@@ -62,6 +63,16 @@ TEST(ObserverGainTest, ExtendedObserverGainDimensions) {
     EXPECT_EQ(observer.C.cols(), 4);
     EXPECT_EQ(observer.L.rows(), 4);
     EXPECT_EQ(observer.L.cols(), 3);
+
+    const Eigen::EigenSolver<Eigen::Matrix4d> observer_error_solver(
+        observer.A - observer.L * observer.C);
+    for (Eigen::Index index = 0;
+         index < observer_error_solver.eigenvalues().size();
+         ++index) {
+        EXPECT_LT(
+            std::abs(observer_error_solver.eigenvalues()[index]),
+            1.0);
+    }
 }
 
 TEST(WeightsTest, WeightsDimensionsAreConsistent) {
@@ -76,6 +87,16 @@ TEST(WeightsTest, WeightsDimensionsAreConsistent) {
     EXPECT_EQ(weights.Q.cols(), linear_model.A_d.cols());
     EXPECT_EQ(weights.R.rows(), linear_model.B_u_d.cols());
     EXPECT_EQ(weights.R.cols(), linear_model.B_u_d.cols());
+}
+
+TEST(WeightsTest, LQRWeightsAreLessAggressive) {
+    const Weights weights;
+    EXPECT_DOUBLE_EQ(weights.Q(0, 0), 0.5);
+    EXPECT_DOUBLE_EQ(weights.Q(1, 1), 0.5);
+    EXPECT_DOUBLE_EQ(weights.Q(2, 2), 10.0);
+    EXPECT_DOUBLE_EQ(weights.R(0, 0), 10.0);
+    EXPECT_DOUBLE_EQ(weights.R(1, 1), 10.0);
+    EXPECT_DOUBLE_EQ(weights.R(2, 2), 10.0);
 }
 
 TEST(KroneckerTest, KroneckerProductTest) {

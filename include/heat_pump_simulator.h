@@ -44,8 +44,8 @@ struct LinearModel {
  * @brief Weights for the LQR and MPC controller.
  */
 struct Weights {
-    Eigen::MatrixXd Q = Eigen::Vector3d(1.0, 1.0, 20.0).asDiagonal();
-    Eigen::MatrixXd R = Eigen::Vector3d(1.0, 1.0, 1.0).asDiagonal();
+    Eigen::MatrixXd Q = Eigen::Vector3d(0.5, 0.5, 10.0).asDiagonal();
+    Eigen::MatrixXd R = Eigen::Vector3d(10.0, 10.0, 10.0).asDiagonal();
 };
 
 /**
