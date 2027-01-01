@@ -11,6 +11,8 @@ This independent project is still under active development. Further improvements
 
 ## Control
 - `heat_pump_simulator` uses either LQR, linear MPC or nonlinear MPC.
+- The controllers use an extended disturbance observer and target selector for offset-free disturbance rejection.
+- The observer estimates the disturbance acting on `T_b`.
 
 ## Simulation
 - `heat_pump_simulator` runs the nonlinear model as simulation model.
