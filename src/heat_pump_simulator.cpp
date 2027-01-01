@@ -20,39 +20,39 @@ LinearModel build_linear_model(
     double time_step)
 {
     Eigen::Matrix3d A;
-    A << -(parameters.c1 * parameters.u1_reference
-           + parameters.c4 * parameters.u3_reference) / parameters.c_cold,
-        parameters.c4 * parameters.u3_reference / parameters.c_cold, 0.0,
-        parameters.c4 * parameters.u3_reference / parameters.c_hot,
-        (-parameters.c2 * parameters.u2_reference
-         - parameters.c4 * parameters.u3_reference
-         + parameters.b1 * parameters.u3_reference) / parameters.c_hot,
-        parameters.c2 * parameters.u2_reference / parameters.c_hot,
+    A << -(parameters.c1 * parameters.u1_equilibrium
+           + parameters.c4 * parameters.u3_equilibrium) / parameters.c_cold,
+        parameters.c4 * parameters.u3_equilibrium / parameters.c_cold, 0.0,
+        parameters.c4 * parameters.u3_equilibrium / parameters.c_hot,
+        (-parameters.c2 * parameters.u2_equilibrium
+         - parameters.c4 * parameters.u3_equilibrium
+         + parameters.b1 * parameters.u3_equilibrium) / parameters.c_hot,
+        parameters.c2 * parameters.u2_equilibrium / parameters.c_hot,
         0.0,
-        parameters.c2 * parameters.u2_reference / parameters.c_building,
-        (-parameters.c2 * parameters.u2_reference - parameters.c3)
+        parameters.c2 * parameters.u2_equilibrium / parameters.c_building,
+        (-parameters.c2 * parameters.u2_equilibrium - parameters.c3)
             / parameters.c_building;
 
     Eigen::Matrix3d B_u;
     B_u << parameters.c1
-                * (parameters.t_ambient - parameters.t_cold_reference)
+                * (parameters.t_ambient - parameters.t_cold_equilibrium)
                 / parameters.c_cold,
         0.0,
         (parameters.c4
-             * (parameters.t_hot_reference - parameters.t_cold_reference)
+             * (parameters.t_hot_equilibrium - parameters.t_cold_equilibrium)
          - parameters.c5) / parameters.c_cold,
         0.0,
         parameters.c2
-            * (parameters.t_b_reference - parameters.t_hot_reference)
+            * (parameters.t_b_equilibrium - parameters.t_hot_equilibrium)
             / parameters.c_hot,
         (-parameters.c4
-             * (parameters.t_hot_reference - parameters.t_cold_reference)
+             * (parameters.t_hot_equilibrium - parameters.t_cold_equilibrium)
          + parameters.c5 + parameters.b0
-         + parameters.b1 * (parameters.t_hot_reference - parameters.t_ambient))
+         + parameters.b1 * (parameters.t_hot_equilibrium - parameters.t_ambient))
             / parameters.c_hot,
         0.0,
         parameters.c2
-            * (parameters.t_hot_reference - parameters.t_b_reference)
+            * (parameters.t_hot_equilibrium - parameters.t_b_equilibrium)
             / parameters.c_building,
         0.0;
 
@@ -92,14 +92,14 @@ Eigen::Vector3d nonlinear_simulate(
     double disturbance,
     double time_step)
 {   
-    // Adjust for the reference/equilibrium values
-    const double t_cold = current_state[0] + parameters.t_cold_reference;
-    const double t_hot = current_state[1] + parameters.t_hot_reference;
-    const double t_b = current_state[2] + parameters.t_b_reference;
+    // Adjust for the equilibrium values
+    const double t_cold = current_state[0] + parameters.t_cold_equilibrium;
+    const double t_hot = current_state[1] + parameters.t_hot_equilibrium;
+    const double t_b = current_state[2] + parameters.t_b_equilibrium;
 
-    const double u1 = control_deviation[0] + parameters.u1_reference;
-    const double u2 = control_deviation[1] + parameters.u2_reference;
-    const double u3 = control_deviation[2] + parameters.u3_reference;
+    const double u1 = control_deviation[0] + parameters.u1_equilibrium;
+    const double u2 = control_deviation[1] + parameters.u2_equilibrium;
+    const double u3 = control_deviation[2] + parameters.u3_equilibrium;
 
     // Compute the heat flows and power consumption
     const double q_exp = u3 * parameters.c4 * (t_hot - t_cold);
@@ -119,11 +119,11 @@ Eigen::Vector3d nonlinear_simulate(
            + parameters.c3 * (parameters.t_ambient - t_b) - disturbance)
             / parameters.c_building;
 
-    // Return the next state adjusted for the reference/equilibrium values
+    // Return the next state adjusted for the equilibrium values
     return {
-        next_t_cold - parameters.t_cold_reference,
-        next_t_hot - parameters.t_hot_reference,
-        next_t_b - parameters.t_b_reference
+        next_t_cold - parameters.t_cold_equilibrium,
+        next_t_hot - parameters.t_hot_equilibrium,
+        next_t_b - parameters.t_b_equilibrium
     };
 }
 
@@ -176,6 +176,7 @@ ObserverModel build_observer_model(
     const Eigen::Matrix3d& observer_R)
 {
     ObserverModel observer;
+    // Extended system: [x; d] where d is the disturbance estimate.
     observer.A.setZero();
     observer.A.block<3, 3>(0, 0) = model.A_d;
     observer.A.block<3, 1>(0, 3) = model.B_d_d;
@@ -588,6 +589,7 @@ int main()
 
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
 
+    // Random disturbance generator
     std::mt19937 random_generator(42);
     std::normal_distribution<double> disturbance_noise(0.0, 100.0);
     double disturbance_value = 0.0;
@@ -652,16 +654,16 @@ int main()
     Eigen::Vector4d observer_state = Eigen::Vector4d::Zero();
     Eigen::Vector3d estimated_state = Eigen::Vector3d::Zero();
     
-    Eigen::Vector3d u_reference(
-        parameters.u1_reference,
-        parameters.u2_reference,
-        parameters.u3_reference
+    Eigen::Vector3d u_equilibrium(
+        parameters.u1_equilibrium,
+        parameters.u2_equilibrium,
+        parameters.u3_equilibrium
     );
 
     Eigen::Vector3d u_min = Eigen::Vector3d::Zero();
     Eigen::Vector3d u_max = Eigen::Vector3d::Ones();
-    Eigen::Vector3d deviation_min = u_min - u_reference;
-    Eigen::Vector3d deviation_max = u_max - u_reference;
+    Eigen::Vector3d deviation_min = u_min - u_equilibrium;
+    Eigen::Vector3d deviation_max = u_max - u_equilibrium;
 
     for (int step = 0; step <= number_of_steps; ++step) {
         std::cout << "Step: " <<  step << '\n';

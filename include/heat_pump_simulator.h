@@ -19,14 +19,14 @@ struct PhysicalParameters {
     double c_cold = 5000.0;
     double c_hot = 4000.0;
 
-    double t_cold_reference = 2.0;
-    double t_hot_reference = 40.0;
-    double t_b_reference = 20.0;
+    double t_cold_equilibrium = 2.0;
+    double t_hot_equilibrium = 40.0;
+    double t_b_equilibrium = 20.0;
     double t_ambient = 5.0;
 
-    double u1_reference = 285.0 / 434.0;
-    double u2_reference = 15.0 / 32.0;
-    double u3_reference = 75.0 / 217.0;
+    double u1_equilibrium = 285.0 / 434.0;
+    double u2_equilibrium = 15.0 / 32.0;
+    double u3_equilibrium = 75.0 / 217.0;
 };
 
 /**
@@ -92,7 +92,7 @@ LinearModel build_linear_model(
  *
  * @param parameters Physical parameters of the heat pump system.
  * @param current_state Current state of the system.
- * @param control_deviation Control input deviation from the reference.
+ * @param control_deviation Control input deviation from the equilibrium.
  * @param disturbance Disturbance affecting the system.
  * @param time_step Time step for simulation.
  * @return Eigen::Vector3d Next state of the system after simulation.
