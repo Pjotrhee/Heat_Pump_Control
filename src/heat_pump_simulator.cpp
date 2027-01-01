@@ -10,6 +10,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <vector>
 #include <algorithm>
@@ -20,39 +21,39 @@ LinearModel build_linear_model(
     double time_step)
 {
     Eigen::Matrix3d A;
-    A << -(parameters.c1 * parameters.u1_reference
-           + parameters.c4 * parameters.u3_reference) / parameters.c_cold,
-        parameters.c4 * parameters.u3_reference / parameters.c_cold, 0.0,
-        parameters.c4 * parameters.u3_reference / parameters.c_hot,
-        (-parameters.c2 * parameters.u2_reference
-         - parameters.c4 * parameters.u3_reference
-         + parameters.b1 * parameters.u3_reference) / parameters.c_hot,
-        parameters.c2 * parameters.u2_reference / parameters.c_hot,
+    A << -(parameters.c1 * parameters.u1_equilibrium
+           + parameters.c4 * parameters.u3_equilibrium) / parameters.c_cold,
+        parameters.c4 * parameters.u3_equilibrium / parameters.c_cold, 0.0,
+        parameters.c4 * parameters.u3_equilibrium / parameters.c_hot,
+        (-parameters.c2 * parameters.u2_equilibrium
+         - parameters.c4 * parameters.u3_equilibrium
+         + parameters.b1 * parameters.u3_equilibrium) / parameters.c_hot,
+        parameters.c2 * parameters.u2_equilibrium / parameters.c_hot,
         0.0,
-        parameters.c2 * parameters.u2_reference / parameters.c_building,
-        (-parameters.c2 * parameters.u2_reference - parameters.c3)
+        parameters.c2 * parameters.u2_equilibrium / parameters.c_building,
+        (-parameters.c2 * parameters.u2_equilibrium - parameters.c3)
             / parameters.c_building;
 
     Eigen::Matrix3d B_u;
     B_u << parameters.c1
-                * (parameters.t_ambient - parameters.t_cold_reference)
+                * (parameters.t_ambient - parameters.t_cold_equilibrium)
                 / parameters.c_cold,
         0.0,
         (parameters.c4
-             * (parameters.t_hot_reference - parameters.t_cold_reference)
+             * (parameters.t_hot_equilibrium - parameters.t_cold_equilibrium)
          - parameters.c5) / parameters.c_cold,
         0.0,
         parameters.c2
-            * (parameters.t_b_reference - parameters.t_hot_reference)
+            * (parameters.t_b_equilibrium - parameters.t_hot_equilibrium)
             / parameters.c_hot,
         (-parameters.c4
-             * (parameters.t_hot_reference - parameters.t_cold_reference)
+             * (parameters.t_hot_equilibrium - parameters.t_cold_equilibrium)
          + parameters.c5 + parameters.b0
-         + parameters.b1 * (parameters.t_hot_reference - parameters.t_ambient))
+         + parameters.b1 * (parameters.t_hot_equilibrium - parameters.t_ambient))
             / parameters.c_hot,
         0.0,
         parameters.c2
-            * (parameters.t_hot_reference - parameters.t_b_reference)
+            * (parameters.t_hot_equilibrium - parameters.t_b_equilibrium)
             / parameters.c_building,
         0.0;
 
@@ -92,14 +93,14 @@ Eigen::Vector3d nonlinear_simulate(
     double disturbance,
     double time_step)
 {   
-    // Adjust for the reference/equilibrium values
-    const double t_cold = current_state[0] + parameters.t_cold_reference;
-    const double t_hot = current_state[1] + parameters.t_hot_reference;
-    const double t_b = current_state[2] + parameters.t_b_reference;
+    // Adjust for the equilibrium values
+    const double t_cold = current_state[0] + parameters.t_cold_equilibrium;
+    const double t_hot = current_state[1] + parameters.t_hot_equilibrium;
+    const double t_b = current_state[2] + parameters.t_b_equilibrium;
 
-    const double u1 = control_deviation[0] + parameters.u1_reference;
-    const double u2 = control_deviation[1] + parameters.u2_reference;
-    const double u3 = control_deviation[2] + parameters.u3_reference;
+    const double u1 = control_deviation[0] + parameters.u1_equilibrium;
+    const double u2 = control_deviation[1] + parameters.u2_equilibrium;
+    const double u3 = control_deviation[2] + parameters.u3_equilibrium;
 
     // Compute the heat flows and power consumption
     const double q_exp = u3 * parameters.c4 * (t_hot - t_cold);
@@ -119,32 +120,39 @@ Eigen::Vector3d nonlinear_simulate(
            + parameters.c3 * (parameters.t_ambient - t_b) - disturbance)
             / parameters.c_building;
 
-    // Return the next state adjusted for the reference/equilibrium values
+    // Return the next state adjusted for the equilibrium values
     return {
-        next_t_cold - parameters.t_cold_reference,
-        next_t_hot - parameters.t_hot_reference,
-        next_t_b - parameters.t_b_reference
+        next_t_cold - parameters.t_cold_equilibrium,
+        next_t_hot - parameters.t_hot_equilibrium,
+        next_t_b - parameters.t_b_equilibrium
     };
 }
 
-Eigen::Matrix3d lqr_gain(
-    const LinearModel& model,
-    const Weights& weights)
+// Generic DARE gain; used directly for LQR and through the dual problem for observers.
+Eigen::MatrixXd dare_gain(
+    const Eigen::MatrixXd& A,
+    const Eigen::MatrixXd& B,
+    const Eigen::MatrixXd& Q,
+    const Eigen::MatrixXd& R)
 {
-    const Eigen::Matrix3d A = model.A_d;
-    const Eigen::Matrix3d B = model.B_u_d;
-    const Eigen::Matrix3d Q = weights.Q;
-    const Eigen::Matrix3d R = weights.R;
+    if (A.rows() != A.cols()
+        || B.rows() != A.rows()
+        || Q.rows() != A.rows()
+        || Q.cols() != A.rows()
+        || R.rows() != B.cols()
+        || R.cols() != B.cols()) {
+        throw std::invalid_argument("DARE matrices have inconsistent dimensions");
+    }
 
-    Eigen::Matrix3d P = Q;
+    Eigen::MatrixXd P = Q;
 
     const int max_iterations = 1000;
     const double tolerance = 1e-9;
 
     for (int iteration = 0; iteration < max_iterations; ++iteration) {
-        const Eigen::Matrix3d S = R + B.transpose() * P * B;
+        const Eigen::MatrixXd S = R + B.transpose() * P * B;
 
-        const Eigen::Matrix3d P_next =
+        const Eigen::MatrixXd P_next =
             Q + A.transpose() * P * A
             - A.transpose() * P * B
                 * S.ldlt().solve(B.transpose() * P * A);
@@ -157,9 +165,53 @@ Eigen::Matrix3d lqr_gain(
         P = P_next;
     }
 
-    const Eigen::Matrix3d S = R + B.transpose() * P * B;
+    const Eigen::MatrixXd S = R + B.transpose() * P * B;
 
     return S.ldlt().solve(B.transpose() * P * A);
+}
+
+// Adds a constant disturbance estimate as a fourth extended state.
+ObserverModel build_observer_model(
+    const LinearModel& model,
+    const Eigen::Matrix4d& observer_Q,
+    const Eigen::Matrix3d& observer_R)
+{
+    ObserverModel observer;
+    // Extended system: [x; d] where d is the disturbance estimate.
+    observer.A.setZero();
+    observer.A.block<3, 3>(0, 0) = model.A_d;
+    observer.A.block<3, 1>(0, 3) = model.B_d_d;
+    observer.A(3, 3) = 1.0;
+
+    observer.B.setZero();
+    observer.B.block<3, 3>(0, 0) = model.B_u_d;
+
+    observer.C.setZero();
+    observer.C.block<3, 3>(0, 0) = model.C;
+
+    // Dual DARE: A_ext^T and C_ext^T produce the observer gain after transpose.
+    const Eigen::MatrixXd dual_gain =
+        dare_gain(
+            observer.A.transpose(),
+            observer.C.transpose(),
+            observer_Q,
+            observer_R);
+    observer.L = dual_gain.transpose();
+    return observer;
+}
+
+// Prediction-correction step for the extended disturbance observer.
+Eigen::Vector4d observer_update(
+    const ObserverModel& observer,
+    const Eigen::Vector4d& observer_state,
+    const Eigen::Vector3d& control_input,
+    const Eigen::Vector3d& measured_state)
+{
+    const Eigen::Vector4d prediction =
+        observer.A * observer_state + observer.B * control_input;
+    const Eigen::Vector3d innovation =
+        measured_state - observer.C * prediction;
+    return prediction + observer.L * innovation;
 }
 
 Eigen::MatrixXd kronecker_product(
@@ -257,14 +309,17 @@ Eigen::Vector3d linear_mpc_step(
     const LinearModel& model,
     const Eigen::Vector3d& current_state,
     const CostMatrices& cost_matrices,
-    int prediction_horizon)
+    int prediction_horizon,
+    const Reference& reference)
 {
 
     const Eigen::Index input_dimension = model.B_u_d.cols();
     const Eigen::Index variable_count = input_dimension * prediction_horizon;
 
+    const Eigen::Vector3d state_deviation =
+        current_state - reference.state;
     Eigen::Matrix<c_float, Eigen::Dynamic, 1> gradient =
-        cost_matrices.h_pre * current_state;
+        cost_matrices.h_pre * state_deviation;
     const Eigen::SparseMatrix<double> hessian =
         cost_matrices.H.sparseView();
 
@@ -285,7 +340,9 @@ Eigen::Vector3d linear_mpc_step(
         throw std::runtime_error("OSQP did not solve the MPC problem");
     }
 
-    return solver.getSolution().head<3>();
+    const Eigen::Vector3d control_deviation =
+        solver.getSolution().head<3>();
+    return reference.input + control_deviation;
 }
 
 double calculate_cost(
@@ -295,7 +352,8 @@ double calculate_cost(
     Eigen::Vector3d current_state,
     int prediction_horizon,
     double disturbance,
-    double time_step
+    double time_step,
+    const Reference& reference
 )
 {
     int control_dimension = weights.R.cols();
@@ -303,10 +361,15 @@ double calculate_cost(
     double cost = 0.0;
 
     for (int i = 0; i < prediction_horizon; i++) {
-        Eigen::Vector3d control_input = control_horizon.segment(i * control_dimension, control_dimension);
+        Eigen::Vector3d control_input =
+            control_horizon.segment(i * control_dimension, control_dimension);
         state = nonlinear_simulate(parameters, state, control_input, disturbance, time_step);
-        cost += state.dot(weights.Q * state);
-        cost += control_input.dot(weights.R * control_input);
+        const Eigen::Vector3d state_deviation =
+            state - reference.state;
+        const Eigen::Vector3d control_deviation =
+            control_input - reference.input;
+        cost += state_deviation.dot(weights.Q * state_deviation);
+        cost += control_deviation.dot(weights.R * control_deviation);
     }
     
     return cost;
@@ -319,7 +382,8 @@ Eigen::VectorXd calculate_gradient(
     const Eigen::Vector3d& current_state,
     int prediction_horizon,
     double disturbance,
-    double time_step
+    double time_step,
+    const Reference& reference
 )
 {
     double epsilon = 1e-6;
@@ -332,8 +396,12 @@ Eigen::VectorXd calculate_gradient(
         Eigen::VectorXd U_minus = control_horizon;
         U_plus(i) += epsilon;
         U_minus(i) -= epsilon;
-        double cost_plus = calculate_cost(parameters, weights, U_plus, current_state, prediction_horizon, disturbance, time_step);
-        double cost_minus = calculate_cost(parameters, weights, U_minus, current_state, prediction_horizon, disturbance, time_step);
+        double cost_plus = calculate_cost(
+            parameters, weights, U_plus, current_state,
+            prediction_horizon, disturbance, time_step, reference);
+        double cost_minus = calculate_cost(
+            parameters, weights, U_minus, current_state,
+            prediction_horizon, disturbance, time_step, reference);
 
         gradient(i) = (cost_plus - cost_minus) / (2.0 * epsilon);
     }
@@ -348,16 +416,26 @@ Eigen::Vector3d nonlinear_mpc_step(
     const Weights& weights,
     int prediction_horizon,
     double disturbance,
-    double time_step)
+    double time_step,
+    const Reference& reference)
 {   
     int control_dimension = weights.R.cols();
     int control_size = prediction_horizon * control_dimension;
-    Eigen::VectorXd control_horizon = Eigen::VectorXd::Zero(prediction_horizon * control_dimension);
+    Eigen::VectorXd control_horizon(
+        prediction_horizon * control_dimension);
+    for (int step = 0; step < prediction_horizon; ++step) {
+        control_horizon.segment<3>(step * control_dimension) =
+            reference.input;
+    }
 
     Eigen::MatrixXd H = Eigen::MatrixXd::Identity(control_size, control_size);
 
-    double cost = calculate_cost(parameters, weights, control_horizon, current_state, prediction_horizon, disturbance, time_step);
-    Eigen::VectorXd gradient = calculate_gradient(parameters, weights, control_horizon, current_state, prediction_horizon, disturbance, time_step );
+    double cost = calculate_cost(
+        parameters, weights, control_horizon, current_state,
+        prediction_horizon, disturbance, time_step, reference);
+    Eigen::VectorXd gradient = calculate_gradient(
+        parameters, weights, control_horizon, current_state,
+        prediction_horizon, disturbance, time_step, reference);
 
     // BFGS optimization loop
     for (int iteration = 0; iteration < 50; iteration++)
@@ -383,7 +461,9 @@ Eigen::Vector3d nonlinear_mpc_step(
         while (alpha >= 1e-8)
         {
             U_new = control_horizon + alpha * direction;
-            new_cost = calculate_cost(parameters, weights, U_new, current_state, prediction_horizon, disturbance, time_step);
+            new_cost = calculate_cost(
+                parameters, weights, U_new, current_state,
+                prediction_horizon, disturbance, time_step, reference);
             if (new_cost <= cost + c * alpha * gradient.dot(direction))
             {
                 accepted = true;
@@ -395,7 +475,9 @@ Eigen::Vector3d nonlinear_mpc_step(
             break;
 
         // Updating the Hessian
-        Eigen::VectorXd new_gradient = calculate_gradient(parameters, weights, U_new, current_state, prediction_horizon, disturbance, time_step);
+        Eigen::VectorXd new_gradient = calculate_gradient(
+            parameters, weights, U_new, current_state,
+            prediction_horizon, disturbance, time_step, reference);
         Eigen::VectorXd s = U_new - control_horizon;
         Eigen::VectorXd y = new_gradient - gradient;
         double ys = y.dot(s);
@@ -419,18 +501,113 @@ Eigen::Vector3d nonlinear_mpc_step(
 };
 
 
+Reference target_selector(
+    const LinearModel& model,
+    const double& disturbance_estimate)
+{
+    const Eigen::MatrixXd A = model.A_d;
+    const Eigen::MatrixXd B = model.B_u_d;
+    const Eigen::MatrixXd C = model.C;
+    const Eigen::MatrixXd Bd = model.B_d_d;
+    const Eigen::MatrixXd Dd = model.D;
+
+    const int n = A.rows();
+    const int m = B.cols();
+    const int k = C.rows();
+
+    const int nz = n + m;
+    const int nc = n + k;
+
+    // Hessian matrix defining the quadratic cost function:
+    // min 0.5 * z' * P * z + q' * z, where z = [x; u].
+    // Only the input variables are penalised, giving the cost u' * u.
+    Eigen::SparseMatrix<double> P(nz, nz);
+    P.reserve(m);
+
+    for (int i = 0; i < m; ++i)
+        P.insert(n + i, n + i) = 2.0;
+
+    // Linear cost term (zero for this optimisation problem).
+    Eigen::VectorXd q = Eigen::VectorXd::Zero(nz);
+
+    // Equality constraints:
+    // (I - A) * x - B * u = Bd * disturbance_estimate
+    // C * x = -Dd * disturbance_estimate
+    Eigen::MatrixXd A_qp = Eigen::MatrixXd::Zero(nc, nz);
+
+    A_qp.block(0, 0, n, n) =
+        Eigen::MatrixXd::Identity(n, n) - A;
+
+    A_qp.block(0, n, n, m) = -B;
+    A_qp.block(n, 0, k, n) = C;
+
+    Eigen::VectorXd rhs(nc);
+
+    rhs.head(n) = Bd.col(0) * disturbance_estimate;
+    rhs.tail(k) = -Dd.col(0) * disturbance_estimate;
+
+    // Convert constraint matrix to sparse format for OSQP.
+    Eigen::SparseMatrix<double> A_sparse = A_qp.sparseView();
+
+    // Initialise and configure OSQP solver.
+    OsqpEigen::Solver solver;
+
+    solver.settings()->setVerbosity(false);
+
+    solver.data()->setNumberOfVariables(nz);
+    solver.data()->setNumberOfConstraints(nc);
+
+    solver.data()->setHessianMatrix(P);
+    solver.data()->setGradient(q);
+    solver.data()->setLinearConstraintsMatrix(A_sparse);
+    solver.data()->setLowerBound(rhs);
+    solver.data()->setUpperBound(rhs);
+
+    solver.initSolver();
+
+    // Solve the quadratic optimisation problem.
+    solver.solveProblem();
+
+    // Extract optimal state and input.
+    const Eigen::VectorXd solution = solver.getSolution();
+
+    Reference result;
+    result.state = solution.head(n);
+    result.input = solution.tail(m);
+
+    return result;
+}
+
+
+
 int main()
 {
     const PhysicalParameters parameters;
     const int controller_choice = 0;
     const double time_step = 0.1;
     const int number_of_steps = 36000; // 1 hour of simulation at 0.1s time step
-    const double disturbance_estimate = 0.0; // Temporary 
+    double disturbance_estimate = 0.0;
 
     const Eigen::Vector3d initial_state = Eigen::Vector3d::Zero();
 
+    // Random disturbance generator
+    std::mt19937 random_generator(42);
+    std::normal_distribution<double> disturbance_noise(0.0, 100.0);
+    double disturbance_value = 0.0;
+    double disturbance_slope = 0.0;
+    int disturbance_slope_counter = 0;
+    // Change the slope every 10 minutes; otherwise continue linearly.
     const std::function<double(double)> disturbance =
-        [](double time) { return time >= 23.0 ? 200.0 : 0.0; };
+        [&](double) {
+            if (disturbance_slope_counter == 0) {
+                disturbance_slope =
+                    disturbance_noise(random_generator) / 600.0;
+            }
+            disturbance_value += disturbance_slope * time_step;
+            disturbance_slope_counter =
+                (disturbance_slope_counter + 1) % 6000;
+            return disturbance_value;
+        };
 
     const std::filesystem::path csv_path = std::filesystem::path(HEAT_PUMP_PROJECT_ROOT) / "data" / "simulation.csv";
     std::filesystem::create_directories(csv_path.parent_path());
@@ -445,35 +622,48 @@ int main()
     const Weights weights;
     
     Eigen::Matrix3d K_optimal;
-    LinearModel linear_model;
+    const LinearModel linear_model = build_linear_model(parameters, time_step);
     int prediction_horizon;
     CostMatrices mpc_cost_matrices;
     if (controller_choice == 0)
     {
-        linear_model = build_linear_model(parameters, time_step);
-        K_optimal = lqr_gain(linear_model, weights);
+        K_optimal = dare_gain(
+            linear_model.A_d,
+            linear_model.B_u_d,
+            weights.Q,
+            weights.R);
     }
     else if (controller_choice == 1)
     {
         prediction_horizon = 30;
-        linear_model = build_linear_model(parameters, time_step);
         mpc_cost_matrices = prepare_mpc(linear_model, prediction_horizon, weights);
     }
     else if (controller_choice == 2)
     {
         prediction_horizon = 10;
     }
+
+    Eigen::Matrix4d observer_Q = Eigen::Matrix4d::Identity();
+    observer_Q(2, 2) = 20.0;
+    observer_Q(3, 3) = 1e12;
+    const Eigen::Matrix3d observer_R = Eigen::Matrix3d::Identity();
+    // The fourth state estimates the constant disturbance acting on T_b.
+    const ObserverModel observer =
+        build_observer_model(linear_model, observer_Q, observer_R);
+
+    Eigen::Vector4d observer_state = Eigen::Vector4d::Zero();
+    Eigen::Vector3d estimated_state = Eigen::Vector3d::Zero();
     
-    Eigen::Vector3d u_reference(
-        parameters.u1_reference,
-        parameters.u2_reference,
-        parameters.u3_reference
+    Eigen::Vector3d u_equilibrium(
+        parameters.u1_equilibrium,
+        parameters.u2_equilibrium,
+        parameters.u3_equilibrium
     );
-    double clip_factor = 0.11;
+
     Eigen::Vector3d u_min = Eigen::Vector3d::Zero();
     Eigen::Vector3d u_max = Eigen::Vector3d::Ones();
-    Eigen::Vector3d deviation_min = u_min - u_reference;
-    Eigen::Vector3d deviation_max = u_max - u_reference;
+    Eigen::Vector3d deviation_min = u_min - u_equilibrium;
+    Eigen::Vector3d deviation_max = u_max - u_equilibrium;
 
     for (int step = 0; step <= number_of_steps; ++step) {
         std::cout << "Step: " <<  step << '\n';
@@ -484,23 +674,46 @@ int main()
                  << state[1] << ','
                  << state[2] << '\n';
 
+        const Reference reference =
+            target_selector(linear_model, disturbance_estimate);
         Eigen::Vector3d control_input;
         if (controller_choice == 0)
         {
-            control_input = -K_optimal * state;
-            control_input = control_input.cwiseMax(clip_factor * deviation_min).cwiseMin(clip_factor * deviation_max);
+            // Offset-free LQR uses the disturbance-adjusted state/input reference.
+            control_input =
+                reference.input
+                - K_optimal * (estimated_state - reference.state);
+            control_input = control_input.cwiseMax(deviation_min).cwiseMin(deviation_max);
 
         }
         else if (controller_choice == 1)
         {
-            control_input = linear_mpc_step(linear_model, state, mpc_cost_matrices, prediction_horizon);
+            control_input = linear_mpc_step(
+                linear_model,
+                estimated_state,
+                mpc_cost_matrices,
+                prediction_horizon,
+                reference);
         }
         else if (controller_choice == 2)
         {
-            control_input = nonlinear_mpc_step(parameters, state, weights, 10, disturbance_estimate, time_step);
+            control_input = nonlinear_mpc_step(
+                parameters,
+                estimated_state,
+                weights,
+                10,
+                disturbance_estimate,
+                time_step,
+                reference);
         }     
 
         state = nonlinear_simulate(parameters, state, control_input, disturbance(time), time_step);
+
+        // Correct the extended state estimate with the measured plant state.
+        observer_state =
+            observer_update(observer, observer_state, control_input, state);
+        estimated_state = observer_state.head<3>();
+        disturbance_estimate = observer_state(3);
 
     }
 

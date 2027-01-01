@@ -20,14 +20,14 @@ struct PhysicalParameters {
     double c_cold = 5000.0;
     double c_hot = 4000.0;
 
-    double t_cold_reference = 2.0;
-    double t_hot_reference = 40.0;
-    double t_b_reference = 20.0;
+    double t_cold_equilibrium = 2.0;
+    double t_hot_equilibrium = 40.0;
+    double t_b_equilibrium = 20.0;
     double t_ambient = 5.0;
 
-    double u1_reference = 285.0 / 434.0;
-    double u2_reference = 15.0 / 32.0;
-    double u3_reference = 75.0 / 217.0;
+    double u1_equilibrium = 285.0 / 434.0;
+    double u2_equilibrium = 15.0 / 32.0;
+    double u3_equilibrium = 75.0 / 217.0;
 };
 
 /**
@@ -45,8 +45,8 @@ struct LinearModel {
  * @brief Weights for the LQR and MPC controller.
  */
 struct Weights {
-    Eigen::MatrixXd Q = Eigen::Vector3d(1.0, 1.0, 20.0).asDiagonal();
-    Eigen::MatrixXd R = Eigen::Vector3d(1.0, 1.0, 1.0).asDiagonal();
+    Eigen::MatrixXd Q = Eigen::Vector3d(0.5, 0.5, 10.0).asDiagonal();
+    Eigen::MatrixXd R = Eigen::Vector3d(10.0, 10.0, 10.0).asDiagonal();
 };
 
 /**
@@ -65,6 +65,18 @@ struct CostMatrices {
     Eigen::MatrixXd h_pre;
 };
 
+struct ObserverModel {
+    Eigen::Matrix4d A;
+    Eigen::Matrix<double, 4, 3> B;
+    Eigen::Matrix<double, 3, 4> C;
+    Eigen::Matrix<double, 4, 3> L;
+};
+
+struct Reference {
+    Eigen::Vector3d state;
+    Eigen::Vector3d input;
+};
+
 /**
  * @brief Builds the linear model of the heat pump system.
  *
@@ -81,7 +93,7 @@ LinearModel build_linear_model(
  *
  * @param parameters Physical parameters of the heat pump system.
  * @param current_state Current state of the system.
- * @param control_deviation Control input deviation from the reference.
+ * @param control_deviation Control input deviation from the equilibrium.
  * @param disturbance Disturbance affecting the system.
  * @param time_step Time step for simulation.
  * @return Eigen::Vector3d Next state of the system after simulation.
@@ -94,16 +106,31 @@ Eigen::Vector3d nonlinear_simulate(
     double time_step);
 
 /**
- * @brief Computes the optimal LQR gain for the linear model.
+ * @brief Computes the DARE feedback gain for arbitrary A, B, Q and R matrices.
  *
- * @param model Linear model of the heat pump system.
- * @param weights Weights for the LQR controller.
- * @return Eigen::Matrix3d Optimal LQR gain matrix.
+ * @param A State transition matrix.
+ * @param B Input matrix.
+ * @param Q State cost matrix.
+ * @param R Input cost matrix.
+ * @return Eigen::MatrixXd DARE feedback gain matrix.
  */
-Eigen::Matrix3d lqr_gain(
-    const LinearModel& model,
-    const Weights& weights
+Eigen::MatrixXd dare_gain(
+    const Eigen::MatrixXd& A,
+    const Eigen::MatrixXd& B,
+    const Eigen::MatrixXd& Q,
+    const Eigen::MatrixXd& R
 );
+
+ObserverModel build_observer_model(
+    const LinearModel& model,
+    const Eigen::Matrix4d& observer_Q,
+    const Eigen::Matrix3d& observer_R);
+
+Eigen::Vector4d observer_update(
+    const ObserverModel& observer,
+    const Eigen::Vector4d& observer_state,
+    const Eigen::Vector3d& control_input,
+    const Eigen::Vector3d& measured_state);
 
 /**
  * @brief Computes the Kronecker product of two matrices.
@@ -153,7 +180,8 @@ Eigen::Vector3d linear_mpc_step(
     const LinearModel& model,
     const Eigen::Vector3d& current_state,
     const CostMatrices& cost_matrices,
-    int prediction_horizon);
+    int prediction_horizon,
+    const Reference& reference);
 
 /**
  * @brief Computes the cost for a certain control horizon.
@@ -174,7 +202,8 @@ double calculate_cost(
     Eigen::Vector3d current_state,
     int prediction_horizon,
     double disturbance,
-    double time_step
+    double time_step,
+    const Reference& reference
 );
 
 /**
@@ -196,7 +225,8 @@ Eigen::VectorXd calculate_gradient(
     const Eigen::Vector3d& current_state,
     int prediction_horizon,
     double disturbance,
-    double time_step
+    double time_step,
+    const Reference& reference
 );
 
 /**
@@ -216,6 +246,18 @@ Eigen::Vector3d nonlinear_mpc_step(
     const Weights& weights,
     int prediction_horizon,
     double disturbance,
-    double time_step);
+    double time_step,
+    const Reference& reference);
+
+/**
+ * @brief Computes the control and state references
+ *
+ * @param model Linear model of the heat pump system.
+ * @param disturbance_estimate Last disturbance estimate.
+ * @return Eigen::Vector3d Control input for the current step.
+ */
+Reference target_selector(
+    const LinearModel& model,
+    const double& disturbance_estimate);
 
 #endif
